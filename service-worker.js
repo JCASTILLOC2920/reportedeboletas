@@ -1,13 +1,17 @@
-const CACHE_NAME = 'jc-path-lab-v5.6.1';
+const CACHE_NAME = 'jc-path-lab-v6.0.0';
 const ASSETS = [
   './',
   './index.html',
   './antigravity.css',
   './antigravity.js',
+  './dexie.min.js',
+  './jspdf.umd.min.js',
+  './clinicas.json',
+  './clinicas_catalog.json',
   './manifest.json'
 ];
 
-// Instalación: Cachear archivos críticos
+// Instalación: Cachear archivos críticos para soberanía 100% offline
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -26,7 +30,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Estrategia Network-First: Siempre buscar lo más nuevo, usar caché solo como respaldo
+// Estrategia Network-First con fallback a caché local soberano
 self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request).catch(() => {

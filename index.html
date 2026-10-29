@@ -2,24 +2,27 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>JC PATH LAB | Operaciones v5.0</title>
-    <meta name="description" content="Centro de operaciones clínicas JC PATH LAB. Gestión avanzada de boletas y pacientes.">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <title>JC PATH LAB | Operaciones v6.0 Soberano</title>
+    <meta name="description" content="Centro de Operaciones Clínicas JC PATH LAB. Gestión soberana de boletas, clientes y auditoría médica. 100% Offline, Cero Créditos.">
+    <meta name="theme-color" content="#080c14">
     
-    <!-- Design System Antigravity v5.0 -->
-    <link rel="stylesheet" href="antigravity.css?v=5.6.0">
+    <!-- Design System Antigravity v6.0 - Clean Enterprise Biotech -->
+    <link rel="stylesheet" href="antigravity.css?v=6.0.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     
-    <script defer src="https://unpkg.com/dexie@3.2.2/dist/dexie.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Motores Soberanos Locales (100% Offline con fallback CDN) -->
+    <script src="dexie.min.js"></script>
+    <script>window.Dexie || document.write('<script src="https://unpkg.com/dexie@3.2.2/dist/dexie.js"><\/script>')</script>
+    <script src="jspdf.umd.min.js"></script>
+    <script>(window.jspdf || window.jsPDF) || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>')</script>
     
-    <!-- Base de Datos Soberana Local (n8n / SQLite - 100% Offline Soberano, Cero Créditos) -->
-    <!-- Scripts de Firebase Cloud y Apps Script neutralizados permanentemente por Directiva Suprema -->
+    <!-- Lógica Operativa Soberana (n8n Docker / Dexie SQLite) -->
     <script defer src="antigravity.js?v=6.0.0"></script>
 </head>
 <body>
-    <!-- 1. CAPA DE SEGURIDAD NEURO-PROTEGIDA (DESACTIVADA POR SOBERANÍA) -->
+    <!-- 1. CAPA DE SEGURIDAD (DESACTIVADA POR SOBERANÍA) -->
     <div id="ag-lock-screen" style="display: none;">
         <div class="lock-box">
             <i class="fas fa-microscope" style="font-size: 3.5rem; color: var(--accent-secondary); margin-bottom: 2rem; filter: drop-shadow(0 0 15px var(--accent-glow));"></i>
@@ -37,28 +40,63 @@
             <button id="btn-ingresar" class="btn">ACCESO AL SISTEMA SEGURO</button>
             <p id="ag-error" style="color: var(--error-vivid); margin-top: 1.5rem; display: none; font-weight: 600; font-size: 0.85rem;">FALLO EN AUTORIZACIÓN</p>
             
-            <button id="btn-reset-db" class="btn" style="background: transparent; border: 1px solid var(--border-glass); margin-top: 2.5rem; font-size: 0.7rem; color: var(--text-dim); box-shadow: none;">DEPURACIÓN ESTRUCTURAL (DB RESET)</button>
+            <button id="btn-reset-db" class="btn btn-secondary" style="margin-top: 2rem; font-size: 0.75rem;">DEPURACIÓN ESTRUCTURAL (DB RESET)</button>
         </div>
     </div>
 
-    <!-- 2. NAVEGACIÓN HÍBRIDA -->
-    <header>
+    <!-- 2. CABECERA INSTITUCIONAL SOBERANA -->
+    <header class="sovereign-header">
+        <!-- Barra Superior Institucional Oficial -->
+        <div class="institutional-topbar">
+            <div class="topbar-content">
+                <div class="director-badge">
+                    <i class="fas fa-user-md"></i>
+                    <span><strong>Dr. Josehp Christopher Castillo Cuenca</strong> • CMP 58455 • RNE 029091</span>
+                </div>
+                <div class="location-badge">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <span>Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima</span>
+                </div>
+                <div class="contact-badge">
+                    <a href="https://wa.me/51986396733" target="_blank" class="contact-link" title="Contactar por WhatsApp">
+                        <i class="fab fa-whatsapp"></i>
+                        <span>Central / WhatsApp: <strong>986 396 733</strong></span>
+                    </a>
+                </div>
+                <div class="sovereign-status-badge" id="sovereign-sync-status" title="Estado de persistencia con Docker n8n / Dexie">
+                    <span class="status-dot"></span>
+                    <span class="status-text">n8n Docker :5678</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de Navegación Principal -->
         <nav class="navbar">
             <div class="logo" data-section="inicio">
-                <i class="fas fa-microscope" style="font-size: 1.5rem; color: var(--accent-secondary); margin-right: 0.5rem; filter: drop-shadow(0 0 8px var(--accent-glow));"></i>
-                <span class="logo-text">JC PATH LAB</span>
+                <div class="logo-icon-wrap">
+                    <i class="fas fa-microscope"></i>
+                </div>
+                <div class="logo-text-block">
+                    <span class="logo-text">JC PATH LAB</span>
+                    <span class="logo-subtext">ANATOMÍA PATOLÓGICA • CITODIAGNÓSTICO</span>
+                </div>
             </div>
             <ul class="nav-menu">
-                <li><a href="#" class="nav-link active" data-section="inicio">Inicio</a></li>
-                <li><a href="#" class="nav-link" data-section="registro">Integración</a></li>
-                <li><a href="#" class="nav-link" data-section="listado">Gestión</a></li>
-                <li><a href="#" class="nav-link" data-section="plantilla">Emisión</a></li>
-                <li><a href="#" class="nav-link" data-section="registro-boletas">Historial</a></li>
+                <li><a href="#" class="nav-link active" data-section="inicio"><i class="fas fa-th-large"></i> Inicio</a></li>
+                <li><a href="#" class="nav-link" data-section="registro"><i class="fas fa-user-plus"></i> Integración</a></li>
+                <li><a href="#" class="nav-link" data-section="listado"><i class="fas fa-building"></i> Gestión</a></li>
+                <li><a href="#" class="nav-link" data-section="plantilla"><i class="fas fa-file-invoice-dollar"></i> Emisión</a></li>
+                <li><a href="#" class="nav-link" data-section="registro-boletas"><i class="fas fa-folder-tree"></i> Historial</a></li>
             </ul>
+            <div class="header-actions">
+                <button type="button" id="btn-sync-now" class="btn-action-icon" title="Sincronizar ahora con n8n / SQLite">
+                    <i class="fas fa-rotate"></i>
+                </button>
+            </div>
         </nav>
     </header>
 
-    <!-- Barra de Navegación Móvil (Solo Visible en Celulares) -->
+    <!-- Barra de Navegación Móvil (Solo en Pantallas Táctiles / Celulares) -->
     <nav class="mobile-nav">
         <a href="#" class="mobile-nav-item active" data-section="inicio">
             <i class="fas fa-th-large"></i><span>Inicio</span>
@@ -66,92 +104,115 @@
         <a href="#" class="mobile-nav-item" data-section="registro">
             <i class="fas fa-user-plus"></i><span>Integrar</span>
         </a>
+        <a href="#" class="mobile-nav-item" data-section="listado">
+            <i class="fas fa-building"></i><span>Cartera</span>
+        </a>
         <a href="#" class="mobile-nav-item" data-section="plantilla">
-            <i class="fas fa-file-invoice"></i><span>Emitir</span>
+            <i class="fas fa-file-invoice-dollar"></i><span>Emitir</span>
         </a>
         <a href="#" class="mobile-nav-item" data-section="registro-boletas">
-            <i class="fas fa-clock-rotate-left"></i><span>Archivo</span>
+            <i class="fas fa-folder-tree"></i><span>Archivo</span>
         </a>
     </nav>
 
     <!-- 3. CENTRO DE OPERACIONES -->
     <main>
+        <!-- SECCIÓN 1: INICIO / DASHBOARD -->
         <section id="inicio" class="active">
-            <h1 style="font-size: 2.5rem; font-weight: 800; margin-bottom: 0.5rem; text-align: center;">Centro de Operaciones</h1>
-            <p style="text-align: center; color: var(--text-dim); margin-bottom: 3.5rem;">Gestión de Alta Eficiencia para Auditoría Médica</p>
+            <div class="section-header">
+                <h1 class="section-title">Centro de Operaciones Clínicas</h1>
+                <p class="section-subtitle">Gestión Integral de Anatomía Patológica, Facturación y Auditoría Soberana</p>
+            </div>
             
             <div class="card-container">
                 <div class="card" data-section="registro">
                     <i class="fas fa-id-card-clip"></i>
                     <h3>Integración</h3>
-                    <p>Alta de nuevos perfiles en la red.</p>
+                    <p>Alta de nuevos clientes, clínicas y pacientes particulares.</p>
                 </div>
                 <div class="card" data-section="plantilla">
                     <i class="fas fa-receipt"></i>
-                    <h3>Generación de Valor</h3>
-                    <p>Emisión de comprobantes técnicos.</p>
+                    <h3>Emisión Técnica</h3>
+                    <p>Generación de boletas y constancias con PDF vectorial nítido.</p>
                 </div>
                 <div class="card" data-section="listado">
                     <i class="fas fa-database"></i>
                     <h3>Gestión de Cartera</h3>
-                    <p>Control de expedientes clínicos.</p>
+                    <p>Control del catálogo institucional y tarifas médicas.</p>
                 </div>
                 <div class="card" data-section="registro-boletas">
                     <i class="fas fa-folder-tree"></i>
                     <h3>Archivo Maestro</h3>
-                    <p>Auditoría histórica de registros.</p>
+                    <p>Auditoría histórica de boletas y reimpresión en 1 clic.</p>
                 </div>
             </div>
         </section>
 
-        <!-- Secciones de Gestión (Misma Lógica JS) -->
+        <!-- SECCIÓN 2: INTEGRACIÓN DE CLIENTES / CLÍNICAS -->
         <section id="registro">
-            <h2 style="margin-bottom: 2rem;">Integración de Paciente / Cliente</h2>
+            <div class="section-header">
+                <h2 class="section-title">Integración de Paciente / Clínica</h2>
+                <p class="section-subtitle">Alta en la Base de Datos Soberana (n8n Docker / SQLite Local)</p>
+            </div>
             <div class="form-container">
                 <form id="cliente-form">
                     <div class="smart-input-container">
-                        <label for="razon-social" style="display: block; font-size: 0.75rem; color: var(--text-dim); margin-bottom: 5px; font-weight: 700; letter-spacing: 1px;">INSTITUCIÓN / RAZÓN SOCIAL</label>
-                        <input type="text" id="razon-social" list="datalist-clinicas-sugeridas" required placeholder="Ej: Clínica Carrión S.A.">
+                        <label for="razon-social" class="form-label">INSTITUCIÓN / RAZÓN SOCIAL</label>
+                        <input type="text" id="razon-social" list="datalist-clinicas-sugeridas" required placeholder="Ej: Clínica La Luz S.A.C.">
                         <datalist id="datalist-clinicas-sugeridas"></datalist>
                         <div id="search-spinner" class="spinner" style="display: none;"></div>
                     </div>
                     
-                    <div class="smart-input-container">
-                        <label for="ruc" style="display: block; font-size: 0.75rem; color: var(--text-dim); margin-bottom: 5px; font-weight: 700; letter-spacing: 1px;">RUC / DNI DE IDENTIFICACIÓN</label>
-                        <input type="text" id="ruc" required placeholder="11 dígitos">
-                        <button type="button" class="inject-btn" id="btn-inject-ruc" title="Inyectar RUC">
+                    <div class="smart-input-container with-inject">
+                        <label for="ruc" class="form-label">RUC / DNI DE IDENTIFICACIÓN</label>
+                        <input type="text" id="ruc" required placeholder="11 dígitos (RUC) u 8 dígitos (DNI)">
+                        <button type="button" class="inject-btn" id="btn-inject-ruc" title="Inyectar RUC de catálogo">
+                            <i class="fas fa-syringe"></i> INYECTAR
+                        </button>
+                    </div>
+
+                    <div class="smart-input-container with-inject">
+                        <label for="direccion" class="form-label">DIRECCIÓN FISCAL REGISTRADA</label>
+                        <input type="text" id="direccion" required placeholder="Avenida, Calle, Distrito, Provincia">
+                        <button type="button" class="inject-btn" id="btn-inject-dir" title="Inyectar Dirección de catálogo">
                             <i class="fas fa-syringe"></i> INYECTAR
                         </button>
                     </div>
 
                     <div class="smart-input-container">
-                        <label for="direccion" style="display: block; font-size: 0.75rem; color: var(--text-dim); margin-bottom: 5px; font-weight: 700; letter-spacing: 1px;">DIRECCIÓN FISCAL REGISTRADA</label>
-                        <input type="text" id="direccion" required placeholder="Calle, Distrito, Provincia">
-                        <button type="button" class="inject-btn" id="btn-inject-dir" title="Inyectar Dirección">
-                            <i class="fas fa-syringe"></i> INYECTAR
-                        </button>
-                    </div>
-
-                    <div class="smart-input-container">
-                        <label for="telefono" style="display: block; font-size: 0.75rem; color: var(--text-dim); margin-bottom: 5px; font-weight: 700; letter-spacing: 1px;">TELÉFONO DE CONTACTO</label>
-                        <input type="text" id="telefono" placeholder="WhatsApp / Móvil">
+                        <label for="telefono" class="form-label">TELÉFONO / WHATSAPP DE CONTACTO</label>
+                        <input type="text" id="telefono" placeholder="WhatsApp / Central Telefónica">
                     </div>
                     
-                    <button type="button" id="registrar-cliente" class="btn" style="margin-top: 1.5rem;">DESPLEGAR REGISTRO MAESTRO</button>
+                    <button type="button" id="registrar-cliente" class="btn" style="margin-top: 1rem;">
+                        <i class="fas fa-check-circle"></i> DESPLEGAR REGISTRO MAESTRO
+                    </button>
                 </form>
             </div>
         </section>
 
+        <!-- SECCIÓN 3: GESTIÓN DE CARTERA -->
         <section id="listado">
-            <h2 style="margin-bottom: 1.5rem;">Gestión de Cartera</h2>
+            <div class="section-header">
+                <h2 class="section-title">Gestión de Cartera Médica</h2>
+                <p class="section-subtitle">Catálogo Oficial Sincronizado de Entidades y Clínicas</p>
+            </div>
+            
+            <div class="table-toolbar">
+                <div class="table-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="filtro-clientes" placeholder="Buscar clínica por nombre, RUC o ciudad...">
+                </div>
+            </div>
+
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>IDENT</th>
-                            <th>RAZÓN SOCIAL</th>
+                            <th style="width: 80px;">IDENT</th>
+                            <th>RAZÓN SOCIAL / CLÍNICA</th>
                             <th>RUC / DNI</th>
-                            <th>ACCIONES</th>
+                            <th style="width: 100px; text-align: center;">ACCIONES</th>
                         </tr>
                     </thead>
                     <tbody id="clientes-body"></tbody>
@@ -159,46 +220,68 @@
             </div>
         </section>
 
+        <!-- SECCIÓN 4: EMISIÓN DE BOLETA / VALOR -->
         <section id="plantilla">
-            <h2 style="margin-bottom: 2rem;">Generación de Valor Automática</h2>
+            <div class="section-header">
+                <h2 class="section-title">Emisión de Boleta Técnica</h2>
+                <p class="section-subtitle">Generación Vectorial de Alta Resolución (300+ DPI &bull; Peso &lt; 80 KB)</p>
+            </div>
             <div class="form-container">
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="font-size: 0.8rem; color: var(--text-dim);">SELECCIÓN DE CLIENTE:</label>
-                    <select id="cliente-select" style="margin-top: 8px;"></select>
+                <div class="form-group">
+                    <label for="cliente-select" class="form-label">SELECCIÓN DE ENTIDAD O PACIENTE:</label>
+                    <select id="cliente-select"></select>
                 </div>
                 
-                <div class="template-details" style="padding: 1.5rem; background: rgba(0,0,0,0.2); border-radius: 16px; margin-bottom: 2rem; border-left: 4px solid var(--accent-secondary);">
-                    <p style="font-size: 0.9rem;">RUC: <strong id="ruc-cliente" style="color: var(--accent-secondary);">-</strong></p>
-                    <p style="font-size: 0.9rem; margin-top: 8px;">Dirección: <span id="direccion-cliente">-</span></p>
+                <div class="template-details">
+                    <p>RUC / DNI: <strong id="ruc-cliente" style="color: var(--accent-secondary);">-</strong></p>
+                    <p>Dirección: <span id="direccion-cliente">-</span></p>
+                    <p>Tarifa Base Sugerida: <strong id="tarifa-cliente" style="color: var(--accent-emerald-bright);">S/ 70.00</strong></p>
                 </div>
 
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="font-size: 0.8rem; color: var(--text-dim);">NÚMERO DE MUESTRAS CLÍNICAS:</label>
-                    <input type="number" id="num-muestras" value="1" min="1" style="margin-top: 8px;">
+                <div class="form-group">
+                    <label for="num-muestras" class="form-label">NÚMERO DE MUESTRAS CLÍNICAS:</label>
+                    <input type="number" id="num-muestras" value="1" min="1" max="50">
                 </div>
 
-                <div id="costos-container" style="margin-bottom: 2rem; display: grid; gap: 10px;"></div>
-
-                <div class="template-total" style="text-align: right; margin-bottom: 2rem;">
-                    <span style="font-size: 0.8rem; color: var(--text-dim);">TOTAL A FACTURAR:</span>
-                    <h3 id="pago-total" style="font-size: 1.8rem; color: var(--accent-secondary);">S/ 0.00</h3>
+                <div class="form-group">
+                    <label class="form-label">DESGLOSE DE PRECIOS POR MUESTRA (S/):</label>
+                    <div id="costos-container"></div>
                 </div>
 
-                <button type="button" id="guardar-boleta" class="btn">GENERAR Y ARCHIVAR BOLETA</button>
+                <div class="template-total">
+                    <span class="total-label">TOTAL A FACTURAR:</span>
+                    <span id="pago-total" class="total-amount">S/ 0.00</span>
+                </div>
+
+                <button type="button" id="guardar-boleta" class="btn">
+                    <i class="fas fa-file-invoice"></i> GENERAR Y ARCHIVAR BOLETA
+                </button>
             </div>
         </section>
 
+        <!-- SECCIÓN 5: ARCHIVO MAESTRO DE BOLETAS -->
         <section id="registro-boletas">
-            <h2 style="margin-bottom: 1.5rem;">Archivo Maestro de Operaciones</h2>
+            <div class="section-header">
+                <h2 class="section-title">Archivo Maestro de Operaciones</h2>
+                <p class="section-subtitle">Historial de Comprobantes con Descarga Inmediata de PDF Vectorial</p>
+            </div>
+
+            <div class="table-toolbar">
+                <div class="table-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="filtro-boletas" placeholder="Buscar boleta por código o clínica...">
+                </div>
+            </div>
+
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>CÓDIGO</th>
-                            <th>ENTIDAD</th>
-                            <th>FECHA</th>
-                            <th>MONTO T.</th>
-                            <th>ACCIONES</th>
+                            <th style="width: 140px;">CÓDIGO</th>
+                            <th>ENTIDAD / INSTITUCIÓN</th>
+                            <th style="width: 120px;">FECHA</th>
+                            <th style="width: 130px;">MONTO TOTAL</th>
+                            <th style="width: 130px; text-align: center;">ACCIONES</th>
                         </tr>
                     </thead>
                     <tbody id="boletas-body"></tbody>
@@ -207,10 +290,21 @@
         </section>
     </main>
 
-    <footer style="padding: 4rem 2rem; text-align: center; border-top: 1px solid var(--border-glass); opacity: 0.5;">
-        <p style="font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase;">
-            © 2026 JC PATH LAB | CORE PROTOCOLO ANTIGRAVITY v5.0 | ARQUITECTURA NEURO-ESTÉRIL
-        </p>
+    <!-- 4. PIE DE PÁGINA INSTITUCIONAL SOBERANO -->
+    <footer class="sovereign-footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <h4>JC PATH LAB &bull; UNIDAD DE ANATOMÍA PATOLÓGICA Y CITODIAGNÓSTICO</h4>
+                <p class="footer-medic">Dirección Médica: <strong>Dr. Josehp Christopher Castillo Cuenca</strong> &bull; CMP 58455 &bull; RNE 029091</p>
+                <p class="footer-address"><i class="fas fa-map-marker-alt"></i> Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima</p>
+                <p class="footer-contact"><i class="fab fa-whatsapp"></i> Central Telefónica / WhatsApp Directo: <strong>986 396 733</strong></p>
+            </div>
+            <div class="footer-meta">
+                <span class="sovereign-tag">100% OFFLINE SOBERANO &bull; CERO CRÉDITOS DE NUBE</span>
+                <p>&copy; 2026 JC PATH LAB &bull; Sistema Neuro-Estéril de Emisión de Boletas</p>
+                <p style="margin-top: 4px; color: var(--text-muted);">Sincronización Atómica n8n Docker (Puerto 5678) / IndexedDB Dexie</p>
+            </div>
+        </div>
     </footer>
 </body>
 </html>
