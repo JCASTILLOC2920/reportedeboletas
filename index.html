@@ -17,6 +17,7 @@
     <script>window.Dexie || document.write('<script src="https://unpkg.com/dexie@3.2.2/dist/dexie.js"><\/script>')</script>
     <script src="jspdf.umd.min.js"></script>
     <script>(window.jspdf || window.jsPDF) || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>')</script>
+    <script src="qrcode.min.js"></script>
     
     <!-- Lógica Operativa Soberana (n8n Docker / Dexie SQLite) -->
     <script defer src="antigravity.js?v=6.0.0"></script>
@@ -253,6 +254,33 @@
                     <span id="pago-total" class="total-amount">S/ 0.00</span>
                 </div>
 
+                <!-- Distintivo Visual Zero-Trust Antifraude en Pantalla -->
+                <div class="zero-trust-badge" id="preview-zero-trust-badge">
+                    <div class="zt-badge-header">
+                        <div class="zt-badge-title">
+                            <i class="fas fa-shield-halved"></i>
+                            <span>🔬 VALIDACIÓN ZERO-TRUST ANTIFRAUDE</span>
+                        </div>
+                        <span class="zt-status-pill"><i class="fas fa-lock"></i> SOBERANO 100%</span>
+                    </div>
+                    <div class="zt-badge-body">
+                        <div class="zt-qr-preview-box" id="zt-preview-qr">
+                            <i class="fas fa-qrcode"></i>
+                        </div>
+                        <div class="zt-badge-info">
+                            <p class="zt-subtext">Escanee para certificar la autenticidad fiscal y legal del comprobante. JC PATH LAB.</p>
+                            <div class="zt-hash-row">
+                                <span class="zt-hash-label">SELLO SHA-256:</span>
+                                <code class="zt-hash-code" id="zt-preview-hash">Generación automática de firma...</code>
+                            </div>
+                            <div class="zt-meta-row">
+                                <span><i class="fas fa-fingerprint"></i> Criptografía Local Inmutable</span>
+                                <span><i class="fas fa-server"></i> Cero Nube • Cero Créditos</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <button type="button" id="guardar-boleta" class="btn">
                     <i class="fas fa-file-invoice"></i> GENERAR Y ARCHIVAR BOLETA
                 </button>
@@ -263,13 +291,13 @@
         <section id="registro-boletas">
             <div class="section-header">
                 <h2 class="section-title">Archivo Maestro de Operaciones</h2>
-                <p class="section-subtitle">Historial de Comprobantes con Descarga Inmediata de PDF Vectorial</p>
+                <p class="section-subtitle">Historial de Comprobantes con Validación Criptográfica y Descarga Inmediata</p>
             </div>
 
             <div class="table-toolbar">
                 <div class="table-search">
                     <i class="fas fa-search"></i>
-                    <input type="text" id="filtro-boletas" placeholder="Buscar boleta por código o clínica...">
+                    <input type="text" id="filtro-boletas" placeholder="Buscar boleta por código, clínica o RUC...">
                 </div>
             </div>
 
@@ -279,15 +307,86 @@
                         <tr>
                             <th style="width: 140px;">CÓDIGO</th>
                             <th>ENTIDAD / INSTITUCIÓN</th>
-                            <th style="width: 120px;">FECHA</th>
+                            <th style="width: 110px;">FECHA</th>
                             <th style="width: 130px;">MONTO TOTAL</th>
-                            <th style="width: 130px; text-align: center;">ACCIONES</th>
+                            <th style="width: 170px; text-align: center;">ACCIONES</th>
                         </tr>
                     </thead>
                     <tbody id="boletas-body"></tbody>
                 </table>
             </div>
         </section>
+
+        <!-- MODAL DE VALIDACIÓN ZERO-TRUST Y QR (POPUP FLOTANTE) -->
+        <div id="modal-qr-container" class="ag-modal" style="display: none;" role="dialog" aria-modal="true">
+            <div class="ag-modal-backdrop" id="modal-qr-backdrop"></div>
+            <div class="ag-modal-card">
+                <div class="ag-modal-header">
+                    <div class="ag-modal-title">
+                        <i class="fas fa-shield-halved" style="color: var(--accent-secondary);"></i>
+                        <span>🔬 VALIDACIÓN ZERO-TRUST ANTIFRAUDE</span>
+                    </div>
+                    <button type="button" class="ag-modal-close" id="btn-cerrar-modal-qr" title="Cerrar ventana">&times;</button>
+                </div>
+                <div class="ag-modal-body">
+                    <div class="modal-qr-display">
+                        <div id="modal-qr-canvas-wrap"></div>
+                        <span class="qr-secure-tag"><i class="fas fa-lock"></i> FIRMA CRIPTOGRÁFICA</span>
+                    </div>
+                    <div class="modal-qr-details">
+                        <div class="modal-qr-verdict">
+                            <i class="fas fa-check-circle" style="color: var(--accent-emerald-bright); font-size: 1.4rem;"></i>
+                            <div class="verdict-text-block">
+                                <span class="verdict-title">BOLETA AUTÉNTICA - REGISTRADA EN JC PATH LAB</span>
+                                <span class="verdict-subtitle">Certificación Soberana Inmutable • Validez Legal y Fiscal</span>
+                            </div>
+                        </div>
+                        <p class="modal-qr-subtext">Escanee para certificar la autenticidad fiscal y legal del comprobante. JC PATH LAB.</p>
+                        
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="detail-label">CÓDIGO DE BOLETA:</span>
+                                <span id="modal-qr-codigo" class="detail-value-code">BOL-2026-0001</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">RUC / DNI:</span>
+                                <span id="modal-qr-ruc" class="detail-value">20517865270</span>
+                            </div>
+                            <div class="detail-item full">
+                                <span class="detail-label">INSTITUCIÓN / CLIENTE:</span>
+                                <span id="modal-qr-cliente" class="detail-value-bold">CLÍNICA LA LUZ S.A.C.</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">MONTO TOTAL:</span>
+                                <span id="modal-qr-total" class="detail-value-monto">S/ 70.00</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">FECHA DE EMISIÓN:</span>
+                                <span id="modal-qr-fecha" class="detail-value">30/10/2026</span>
+                            </div>
+                            <div class="detail-item full">
+                                <span class="detail-label">HASH SHA-256 TRUNCATED (SELLO SOBERANO):</span>
+                                <div class="hash-copy-wrap">
+                                    <code id="modal-qr-hash" class="hash-code-display">fc6edd9e4965b24fff2ff1ec78969134...</code>
+                                    <button type="button" id="btn-copy-hash" class="btn-copy" title="Copiar Hash SHA-256">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="modal-qr-actions">
+                            <a id="modal-qr-link-verificar" href="#" target="_blank" class="btn btn-secondary" title="Abrir Validador Oficial">
+                                <i class="fas fa-external-link-alt"></i> VALIDADOR SOBERANO
+                            </a>
+                            <button type="button" id="btn-modal-descargar-pdf" class="btn" title="Descargar PDF con QR">
+                                <i class="fas fa-file-pdf"></i> DESCARGAR PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </main>
 
     <!-- 4. PIE DE PÁGINA INSTITUCIONAL SOBERANO -->

@@ -1005,3 +1005,440 @@ tbody tr:hover {
     .card-container { grid-template-columns: repeat(4, 1fr); }
     .section-title { font-size: 2.5rem; }
 }
+
+/* =============================================================================
+   DISTINTIVO ZERO-TRUST ANTIFRAUDE Y COMPONENTES QR SOBERANOS
+   JC PATH LAB - 100% Offline Soberano • Cero Créditos • Grado Quirúrgico
+   ============================================================================= */
+
+/* Botón Mini QR en Tabla */
+.btn-qr {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.2) 0%, rgba(56, 189, 248, 0.25) 100%);
+    color: var(--accent-secondary);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.15);
+}
+.btn-qr:hover {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.35) 0%, rgba(56, 189, 248, 0.45) 100%);
+    color: #ffffff;
+    box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+    transform: translateY(-1px);
+}
+
+/* Badge Zero-Trust en Pantalla de Emisión */
+.zero-trust-badge {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.85) 0%, rgba(8, 12, 20, 0.95) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 16px;
+    padding: 1.25rem;
+    margin-bottom: 1.75rem;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    position: relative;
+    overflow: hidden;
+}
+.zero-trust-badge::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-secondary), var(--accent-emerald-bright), transparent);
+}
+
+.zt-badge-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.zt-badge-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--accent-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: -0.2px;
+}
+
+.zt-status-pill {
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--accent-emerald-bright);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    letter-spacing: 0.4px;
+}
+
+.zt-badge-body {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.zt-qr-preview-box {
+    width: 78px;
+    height: 78px;
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid var(--accent-secondary);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+}
+.zt-qr-preview-box img,
+.zt-qr-preview-box canvas {
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+}
+
+.zt-badge-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.zt-subtext {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 0.5rem;
+    line-height: 1.4;
+}
+
+.zt-hash-row {
+    background: rgba(2, 6, 23, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    padding: 6px 10px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0.5rem;
+    overflow: hidden;
+}
+
+.zt-hash-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-secondary);
+    white-space: nowrap;
+}
+
+.zt-hash-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: #cbd5e1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zt-meta-row {
+    display: flex;
+    gap: 16px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+.zt-meta-row span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* =============================================================================
+   MODAL DE VALIDACIÓN ZERO-TRUST FLOTANTE (ESTILO BIOTECH MODERNO)
+   ============================================================================= */
+.ag-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.ag-modal-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(2, 6, 23, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    cursor: pointer;
+}
+
+.ag-modal-card {
+    position: relative;
+    z-index: 10000;
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.96) 0%, rgba(8, 12, 20, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 20px;
+    width: 100%;
+    max-width: 640px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 35px rgba(56, 189, 248, 0.2);
+    overflow: hidden;
+    animation: modalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes modalPop {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.ag-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 1.5rem;
+    background: rgba(30, 41, 59, 0.5);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ag-modal-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ag-modal-close {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.15s;
+    padding: 0 4px;
+}
+.ag-modal-close:hover {
+    color: var(--error-vivid);
+}
+
+.ag-modal-body {
+    padding: 1.5rem;
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.modal-qr-display {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+#modal-qr-canvas-wrap {
+    width: 190px;
+    height: 190px;
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid var(--accent-secondary);
+    box-shadow: 0 0 25px rgba(56, 189, 248, 0.3);
+}
+#modal-qr-canvas-wrap canvas,
+#modal-qr-canvas-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+}
+
+.qr-secure-tag {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--accent-secondary);
+    letter-spacing: 0.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.modal-qr-details {
+    min-width: 0;
+}
+
+.modal-qr-verdict {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 0 15px rgba(16, 185, 129, 0.15);
+}
+
+.verdict-text-block {
+    display: flex;
+    flex-direction: column;
+}
+
+.verdict-title {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--accent-emerald-bright);
+    letter-spacing: -0.2px;
+}
+
+.verdict-subtitle {
+    font-size: 0.7rem;
+    color: #a7f3d0;
+}
+
+.modal-qr-subtext {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+    line-height: 1.4;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+    margin-bottom: 1.25rem;
+}
+
+.detail-item {
+    background: rgba(2, 6, 23, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    padding: 8px 10px;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.detail-item.full {
+    grid-column: 1 / -1;
+}
+
+.detail-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.detail-value {
+    font-size: 0.8rem;
+    color: var(--text-main);
+    word-break: break-word;
+}
+.detail-value-bold {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+.detail-value-code {
+    font-size: 0.88rem;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent-secondary);
+}
+.detail-value-monto {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--accent-emerald-bright);
+}
+
+.hash-copy-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.hash-code-display {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: #e2e8f0;
+    background: rgba(15, 23, 42, 0.8);
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.btn-copy {
+    background: rgba(56, 189, 248, 0.15);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--accent-secondary);
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    transition: all 0.15s;
+}
+.btn-copy:hover {
+    background: rgba(56, 189, 248, 0.3);
+    color: #ffffff;
+}
+
+.modal-qr-actions {
+    display: flex;
+    gap: 10px;
+}
+.modal-qr-actions .btn {
+    flex: 1;
+    padding: 0.65rem 1rem;
+    font-size: 0.8rem;
+    margin-top: 0;
+}
+
+@media (max-width: 620px) {
+    .ag-modal-body {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+    .modal-qr-display {
+        width: 100%;
+    }
+    .detail-grid {
+        grid-template-columns: 1fr;
+    }
+    .zt-badge-body {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .zt-qr-preview-box {
+        align-self: center;
+    }
+}
+

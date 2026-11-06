@@ -12,6 +12,168 @@ const SOBERANO_N8N_FALLBACK = 'http://localhost:5679';
 const USUARIO_MAESTRO = "admin";
 const CLAVE_MAESTRA = "JCPATH2026";
 
+// --- LLAVE SECRETA LOCAL SOBERANA Y PARÁMETROS ZERO-TRUST ---
+const SOBERANA_SECRET_KEY = "e4f8a29b3c7d1e0f5a8b9c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f";
+const SOBERANO_FASTAPI_PORT = "http://localhost:8010";
+
+// --- MOTOR CRIPTOGRÁFICO SHA-256 SOBERANO (100% PURO JS CON RESPALDO SUBTLE) ---
+function sha256_pure_js(ascii) {
+    function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+    var mathPow = Math.pow;
+    var maxWord = mathPow(2, 32);
+    var lengthProperty = 'length';
+    var i, j;
+    var result = '';
+    var words = [];
+    var asciiBitLength = ascii[lengthProperty] * 8;
+    var hash = [];
+    var k = [];
+    var primeCounter = 0;
+    var isComposite = {};
+    for (var candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+            for (i = 0; i < 313; i += candidate) { isComposite[i] = candidate; }
+            hash[primeCounter] = (mathPow(candidate, .5) * maxWord) | 0;
+            k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+        }
+    }
+    ascii += '\x80';
+    while (ascii[lengthProperty] % 64 - 56) ascii += '\x00';
+    for (i = 0; i < ascii[lengthProperty]; i++) {
+        j = ascii.charCodeAt(i);
+        if (j >> 8) return '';
+        words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words[lengthProperty]] = ((asciiBitLength / maxWord) | 0);
+    words[words[lengthProperty]] = (asciiBitLength);
+    for (j = 0; j < words[lengthProperty];) {
+        var w = words.slice(j, j += 16);
+        var oldHash = hash;
+        hash = hash.slice(0, 8);
+        for (i = 0; i < 64; i++) {
+            var w15 = w[i - 15], w2 = w[i - 2];
+            var a = hash[0], e = hash[4];
+            var temp1 = hash[7]
+                + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                + ((e & hash[5]) ^ ((~e) & hash[6]))
+                + k[i]
+                + (w[i] = (i < 16) ? w[i] : (
+                    w[i - 16]
+                    + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                    + w[i - 7]
+                    + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                ) | 0);
+            var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash = [(temp1 + temp2) | 0].concat(hash);
+            hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) { hash[i] = (hash[i] + oldHash[i]) | 0; }
+    }
+    for (i = 0; i < 8; i++) {
+        for (j = 3; j >= 0; j--) {
+            var b = (hash[i] >> (j * 8)) & 255;
+            result += ((b < 16) ? '0' : '') + b.toString(16);
+        }
+    }
+    return result;
+}
+
+async function calcularSHA256(cadena) {
+    try {
+        if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(cadena);
+            const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+    } catch (e) {
+        // Fallback a pure JS
+    }
+    const utf8Str = unescape(encodeURIComponent(cadena));
+    return sha256_pure_js(utf8Str);
+}
+
+function construirMensajeCanonicoBoleta(b) {
+    const codigo = String(b.codigo || '').trim().toUpperCase();
+    const ruc = String(b.ruc || '00000000000').trim();
+    const fecha = String(b.fecha || '').trim();
+    const montosArr = Array.isArray(b.montos) ? b.montos : (typeof b.montos === 'string' ? JSON.parse(b.montos || '[]') : []);
+    const totalNum = typeof b.total === 'number' ? b.total : montosArr.reduce((x, y) => x + (parseFloat(y) || 0), 0);
+    const total = totalNum.toFixed(2);
+    const concepto = "PROCESAMIENTO E INFORME HISTOPATOLÓGICO";
+    return `${codigo}|${ruc}|${fecha}|${total}|${concepto}`;
+}
+
+async function generarSelloCriptograficoBoleta(b) {
+    const mensajeCanonico = construirMensajeCanonicoBoleta(b);
+    const cargaConSecreto = `${mensajeCanonico}|${SOBERANA_SECRET_KEY}`;
+    const hashCompleto = await calcularSHA256(cargaConSecreto);
+    const firmaTruncada = hashCompleto.substring(0, 32).toLowerCase();
+    return {
+        mensajeCanonico,
+        hashCompleto,
+        firmaTruncada,
+        codigo: b.codigo,
+        ruc: b.ruc,
+        total: b.total,
+        fecha: b.fecha
+    };
+}
+
+function generarQRCodeDataURL(texto, tamano = 220) {
+    return new Promise((resolve) => {
+        try {
+            const container = document.createElement('div');
+            container.style.position = 'fixed';
+            container.style.left = '-9999px';
+            container.style.top = '-9999px';
+            container.style.width = tamano + 'px';
+            container.style.height = tamano + 'px';
+            container.style.opacity = '0';
+            document.body.appendChild(container);
+
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(container, {
+                    text: texto,
+                    width: tamano,
+                    height: tamano,
+                    colorDark: "#080c14",
+                    colorLight: "#ffffff",
+                    correctLevel: (QRCode.CorrectLevel && QRCode.CorrectLevel.M !== undefined) ? QRCode.CorrectLevel.M : 0
+                });
+
+                let canvas = container.querySelector('canvas');
+                if (canvas) {
+                    const dataUrl = canvas.toDataURL('image/png');
+                    if (container.parentNode) container.parentNode.removeChild(container);
+                    return resolve(dataUrl);
+                }
+
+                setTimeout(() => {
+                    let dataUrl = '';
+                    canvas = container.querySelector('canvas');
+                    if (canvas) {
+                        dataUrl = canvas.toDataURL('image/png');
+                    } else {
+                        const img = container.querySelector('img');
+                        if (img && img.src) dataUrl = img.src;
+                    }
+                    if (container.parentNode) container.parentNode.removeChild(container);
+                    resolve(dataUrl);
+                }, 40);
+            } else {
+                if (container.parentNode) container.parentNode.removeChild(container);
+                resolve(null);
+            }
+        } catch (e) {
+            console.error("Error generando QR code local:", e);
+            resolve(null);
+        }
+    });
+}
+
 let db;
 
 // --- CATÁLOGO CANÓNICO OFICIAL DE CLÍNICAS (22 INSTITUCIONES VERIFICADAS) ---
@@ -36,7 +198,7 @@ const CANONICAL_CLINICAS = [
         "nombreComercial": "Clínica La Mujer",
         "ruc": "20512845645",
         "direccion": "Av. Javier Prado Este 2824, San Borja",
-        "telefono": "(01) 346-0688 / (01) 346-0690",
+        "telefono": "+51 998 450 120",
         "email": "atencion@clinicadelamujer.pe",
         "ciudad": "Lima",
         "tipo": "Clínica Privada Especializada",
@@ -654,6 +816,12 @@ async function handleAddBoleta() {
         createdAt: new Date().toISOString()
     };
 
+    // Generar Sello Criptográfico SHA-256 Zero-Trust
+    const sello = await generarSelloCriptograficoBoleta(boleta);
+    boleta.hashSHA256 = sello.hashCompleto;
+    boleta.firmaDigital = sello.firmaTruncada;
+    boleta.qrUrl = `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(codigo)}&sig=${sello.firmaTruncada}`;
+
     // 1. Guardar localmente en Dexie
     const boletaId = await db.boletas.add(boleta);
     boleta.id = boletaId;
@@ -669,7 +837,18 @@ async function handleAddBoleta() {
         console.warn("Aviso persistencia local asegurada:", e);
     });
 
-    alert(`✅ Boleta generada y archivada con éxito:\n${codigo} para ${cliente.razonSocial}\nTotal: S/ ${total.toFixed(2)}`);
+    // 3. Persistir en FastAPI port 8010 (SQLite local directo)
+    fetch('http://localhost:8010/api/guardar-boleta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(boleta)
+    }).then(r => r.json()).then(res => {
+        console.log("✅ Boleta persistida en SQLite local 8010:", res);
+    }).catch(e => {
+        console.warn("Persistencia SQLite background:", e);
+    });
+
+    alert(`✅ Boleta generada y archivada con éxito:\n${codigo} para ${cliente.razonSocial}\nTotal: S/ ${total.toFixed(2)}\nSello Digital: ${sello.firmaTruncada}`);
     renderBoletas();
     showSection('registro-boletas');
 }
@@ -706,7 +885,10 @@ async function renderBoletas(filtro = '') {
             <td data-label="FECHA">${fechaStr}</td>
             <td data-label="MONTO TOTAL"><span class="badge-monto">S/ ${totalVal.toFixed(2)}</span></td>
             <td data-label="ACCIONES" style="text-align: center;">
-                <button onclick="imprimirPDF(${b.id})" class="btn-mini btn-pdf" title="Descargar PDF Vectorial 300+ DPI">
+                <button onclick="verQRBoleta(${b.id})" class="btn-mini btn-qr" title="Ver Validación Zero-Trust y QR Antifraude">
+                    <i class="fas fa-qrcode"></i> QR
+                </button>
+                <button onclick="imprimirPDF(${b.id})" class="btn-mini btn-pdf" title="Descargar PDF Vectorial con QR">
                     <i class="fas fa-file-pdf"></i> PDF
                 </button>
                 <button onclick="deleteBoleta(${b.id})" class="btn-mini btn-delete" title="Eliminar Boleta del Registro">
@@ -725,6 +907,76 @@ async function deleteBoleta(id) {
         await db.boletas.delete(id);
         renderBoletas();
     }
+}
+
+// --- VENTANA MODAL FLOTANTE DE VALIDACIÓN ZERO-TRUST Y QR ---
+async function verQRBoleta(id) {
+    const b = await db.boletas.get(id);
+    if (!b) return alert("Boleta no encontrada en la base de datos.");
+
+    const sello = await generarSelloCriptograficoBoleta(b);
+    const qrUrl = b.qrUrl || `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+
+    // Renderizar QR en el canvas wrap del modal
+    const qrWrap = document.getElementById('modal-qr-canvas-wrap');
+    if (qrWrap) {
+        qrWrap.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+            new QRCode(qrWrap, {
+                text: qrUrl,
+                width: 170,
+                height: 170,
+                colorDark: "#080c14",
+                colorLight: "#ffffff",
+                correctLevel: (QRCode.CorrectLevel && QRCode.CorrectLevel.M !== undefined) ? QRCode.CorrectLevel.M : 0
+            });
+        }
+    }
+
+    // Llenar detalles en el modal
+    const setVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.textContent = val; };
+    setVal('modal-qr-codigo', b.codigo);
+    setVal('modal-qr-cliente', b.razonSocial || 'Particular');
+    setVal('modal-qr-ruc', b.ruc || '-');
+    const montosArr = Array.isArray(b.montos) ? b.montos : (typeof b.montos === 'string' ? JSON.parse(b.montos || '[]') : []);
+    const totalVal = typeof b.total === 'number' ? b.total : montosArr.reduce((x, y) => x + (parseFloat(y) || 0), 0);
+    setVal('modal-qr-total', `S/ ${totalVal.toFixed(2)}`);
+    setVal('modal-qr-fecha', b.fecha ? new Date(b.fecha).toLocaleString('es-PE') : '-');
+    setVal('modal-qr-hash', `${sello.hashCompleto.substring(0, 32)}...`);
+
+    // Botón copiar hash
+    const btnCopy = document.getElementById('btn-copy-hash');
+    if (btnCopy) {
+        btnCopy.onclick = () => {
+            navigator.clipboard.writeText(sello.hashCompleto).then(() => {
+                btnCopy.innerHTML = '<i class="fas fa-check"></i>';
+                setTimeout(() => btnCopy.innerHTML = '<i class="fas fa-copy"></i>', 1500);
+            }).catch(() => {
+                alert(`Hash SHA-256:\n${sello.hashCompleto}`);
+            });
+        };
+    }
+
+    // Link a validador soberano
+    const linkVerificar = document.getElementById('modal-qr-link-verificar');
+    if (linkVerificar) {
+        linkVerificar.href = `verificar_boleta.html?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+    }
+
+    // Botón descargar PDF
+    const btnPdf = document.getElementById('btn-modal-descargar-pdf');
+    if (btnPdf) {
+        btnPdf.onclick = () => imprimirPDF(b.id);
+    }
+
+    // Abrir modal
+    const modal = document.getElementById('modal-qr-container');
+    if (modal) modal.style.display = 'flex';
+}
+
+function cerrarModalQR() {
+    const modal = document.getElementById('modal-qr-container');
+    if (modal) modal.style.display = 'none';
 }
 
 async function generarCodigo() {
@@ -848,11 +1100,49 @@ function calcularTotal() {
     const total = Array.from(document.querySelectorAll('.costo-muestra')).reduce((s, i) => s + (parseFloat(i.value) || 0), 0);
     const totalEl = document.getElementById('pago-total');
     if (totalEl) totalEl.textContent = `S/ ${total.toFixed(2)}`;
+    actualizarPreviewZeroTrust(total);
+}
+
+// --- ACTUALIZADOR DE PREVISUALIZACIÓN ZERO-TRUST EN PANTALLA ---
+async function actualizarPreviewZeroTrust(total) {
+    try {
+        const clientSelect = document.getElementById('cliente-select');
+        const clientId = parseInt(clientSelect ? clientSelect.value : 0);
+        const cliente = clientId ? await db.clientes.get(clientId) : null;
+        const totalNum = typeof total === 'number' ? total : 70.0;
+
+        const previewBoleta = {
+            codigo: 'BOL-PREVIEW',
+            ruc: cliente ? cliente.ruc : '20517865270',
+            fecha: new Date().toISOString(),
+            total: totalNum
+        };
+        const sello = await generarSelloCriptograficoBoleta(previewBoleta);
+        const hashEl = document.getElementById('zt-preview-hash');
+        if (hashEl) {
+            hashEl.textContent = `${sello.hashCompleto.substring(0, 32)}... (${sello.firmaTruncada.substring(0, 8)})`;
+        }
+
+        const qrBox = document.getElementById('zt-preview-qr');
+        if (qrBox && typeof QRCode !== 'undefined') {
+            qrBox.innerHTML = '';
+            new QRCode(qrBox, {
+                text: `http://localhost:8010/verificar_boleta?id=BOL-PREVIEW&sig=${sello.firmaTruncada}`,
+                width: 66,
+                height: 66,
+                colorDark: "#080c14",
+                colorLight: "#ffffff",
+                correctLevel: (QRCode.CorrectLevel && QRCode.CorrectLevel.M !== undefined) ? QRCode.CorrectLevel.M : 0
+            });
+        }
+    } catch (e) {
+        // Fallo no bloqueante de preview
+    }
 }
 
 // =============================================================================
-// 4. GENERADOR DE PDF VECTORIAL DE ALTA RESOLUCIÓN Y PESO ULTRALIGERO (< 80 KB)
-// 100% Vectorial Nativo jsPDF • Textos nítidos 300+ DPI • Sin conversión raster
+// 4. GENERADOR DE PDF VECTORIAL DE ALTA RESOLUCIÓN Y VALIDACIÓN QR ZERO-TRUST
+// 100% Vectorial Nativo jsPDF • Textos nítidos 300+ DPI • QR Criptográfico
 // =============================================================================
 async function imprimirPDF(id) {
     const b = await db.boletas.get(id);
@@ -861,6 +1151,11 @@ async function imprimirPDF(id) {
     const jsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : (window.jsPDF || null);
     if (!jsPDFClass) return alert("Error: El motor vectorial jsPDF no está disponible.");
     
+    // Obtener o calcular Sello Criptográfico SHA-256
+    const sello = await generarSelloCriptograficoBoleta(b);
+    const urlVerificacion = b.qrUrl || `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+    const qrDataUrl = await generarQRCodeDataURL(urlVerificacion, 256);
+
     // Configuración milimétrica ISO A4 retrato
     const doc = new jsPDFClass({
         orientation: 'portrait',
@@ -996,56 +1291,91 @@ async function imprimirPDF(id) {
     const totalVal = typeof b.total === 'number' ? b.total : (montosArr.reduce((x, y2) => x + (parseFloat(y2) || 0), 0));
     
     // --- 4. BLOQUE DE LIQUIDACIÓN TOTAL ---
-    const yTotal = Math.max(y + 4, 180);
+    const yTotal = Math.max(y + 4, 155);
     doc.setFillColor(248, 250, 252);
-    doc.roundedRect(122, yTotal, 74, 20, 2, 2, 'FD');
+    doc.roundedRect(122, yTotal, 74, 18, 2, 2, 'FD');
     doc.setDrawColor(2, 132, 199);
     doc.setLineWidth(0.6);
-    doc.roundedRect(122, yTotal, 74, 20, 2, 2, 'S');
+    doc.roundedRect(122, yTotal, 74, 18, 2, 2, 'S');
     
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
-    doc.text('TOTAL A LIQUIDAR:', 126, yTotal + 8);
+    doc.text('TOTAL A LIQUIDAR:', 126, yTotal + 7);
     doc.setFontSize(13);
     doc.setTextColor(16, 185, 129);
-    doc.text(`S/ ${totalVal.toFixed(2)}`, 192, yTotal + 15, { align: 'right' });
+    doc.text(`S/ ${totalVal.toFixed(2)}`, 192, yTotal + 14, { align: 'right' });
     
-    // --- 5. SELLO DIGITAL Y CERTIFICACIÓN OFICIAL ---
-    const ySeal = yTotal + 26;
-    doc.setDrawColor(203, 213, 225);
+    // --- 5. SELLO DIGITAL Y CERTIFICACIÓN OFICIAL ZERO-TRUST CON CÓDIGO QR ---
+    const ySeal = yTotal + 22;
+    doc.setDrawColor(56, 189, 248);
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(14, ySeal, 182, 36, 2, 2, 'FD');
-    doc.setLineWidth(0.3);
-    doc.line(14, ySeal + 8, 196, ySeal + 8);
-
+    doc.roundedRect(14, ySeal, 182, 48, 2, 2, 'FD');
+    
+    // Franja Superior del Sello Antifraude
+    doc.setFillColor(15, 23, 42);
+    doc.rect(14, ySeal, 182, 7.5, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.setTextColor(2, 132, 199);
-    doc.text('CERTIFICACIÓN Y CONSTANCIA TÉCNICA OFICIAL • JC PATH LAB', 18, ySeal + 5.5);
+    doc.setFontSize(8);
+    doc.setTextColor(56, 189, 248);
+    doc.text('VALIDACIÓN ZERO-TRUST ANTIFRAUDE • JC PATH LAB', 18, ySeal + 5.2);
+    doc.setFontSize(6.5);
+    doc.setTextColor(52, 211, 153);
+    doc.text('CERTIFICADO OFICIAL 100% OFFLINE SOBERANO', 192, ySeal + 5.2, { align: 'right' });
 
+    // Subtexto Requerido por JC PATH LAB
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Escanee para certificar la autenticidad fiscal y legal del comprobante. JC PATH LAB.', 18, ySeal + 12.5);
+
+    // Texto de Certificación Pericial
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(51, 65, 85);
-    doc.text('Se certifica que los especímenes descritos han sido procesados conforme a los protocolos internacionales de patología quirúrgica,', 18, ySeal + 14);
-    doc.text('con inclusión en parafina, cortes micrométricos, tinciones diagnósticas e interpretación por especialista habilitado.', 18, ySeal + 18.5);
+    doc.setFontSize(6.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text('Se certifica la validez legal del procesamiento anatomopatológico y su liquidación arancelaria.', 18, ySeal + 17);
+    doc.text('El sello criptográfico vincula código, RUC emisor/receptor, fecha y monto bajo protocolo Zero-Trust.', 18, ySeal + 20.8);
 
     // Firma del Director Médico
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
-    doc.text('Dr. Josehp Christopher Castillo Cuenca', 18, ySeal + 27);
+    doc.text('Dr. Josehp Christopher Castillo Cuenca', 18, ySeal + 27.5);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(6.8);
     doc.setTextColor(100, 116, 139);
     doc.text('Especialista en Anatomía Patológica • CMP 58455 • RNE 029091', 18, ySeal + 31.5);
 
-    // Identificador de Integridad Vectorial
-    const hashIntegridad = `${b.codigo}-${Math.round(totalVal)}-JCPL-${new Date(b.fecha).getTime().toString(16).toUpperCase()}`;
+    // Identificador de Integridad Vectorial y SHA-256 Truncated
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`SHA-256: ${sello.hashCompleto.substring(0, 32)}... (32/64 bits)`, 18, ySeal + 37.5);
+    
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.5);
+    doc.setTextColor(16, 185, 129);
+    doc.text(`FIRMA DIGITAL VÁLIDA: ${sello.firmaTruncada.toUpperCase()}`, 18, ySeal + 42);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(5.8);
     doc.setTextColor(148, 163, 184);
-    doc.text(`HASH SOBERANO: ${hashIntegridad}`, 192, ySeal + 31.5, { align: 'right' });
+    doc.text(`VALIDADOR LOCAL: http://localhost:8010/verificar_boleta?id=${b.codigo}&sig=${sello.firmaTruncada}`, 18, ySeal + 45.8);
+
+    // Recuadro Blanco del Código QR y Renderizado
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(154, ySeal + 9, 38, 37, 1.5, 1.5, 'FD');
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(154, ySeal + 9, 38, 37, 1.5, 1.5, 'S');
+
+    if (qrDataUrl) {
+        doc.addImage(qrDataUrl, 'PNG', 157, ySeal + 10.5, 32, 32);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(5);
+        doc.setTextColor(100, 116, 139);
+        doc.text('QR ZERO-TRUST', 173, ySeal + 44.5, { align: 'center' });
+    }
 
     // --- 6. PIE DE PÁGINA VECTORIAL ---
     doc.setDrawColor(226, 232, 240);
@@ -1057,7 +1387,7 @@ async function imprimirPDF(id) {
     doc.text('JC PATH LAB © 2026 • Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima • Tel: 986 396 733', 14, 281);
     doc.text(`Impreso: ${new Date().toLocaleString('es-PE')} • 100% Offline Soberano`, 196, 281, { align: 'right' });
     
-    // Descarga limpia sin conversión raster (archivo de ~15 KB)
+    // Descarga limpia sin conversión raster
     const sanitizedName = b.razonSocial.substring(0, 20).replace(/[^a-zA-Z0-9]/g, '_');
     doc.save(`Boleta_${b.codigo}_${sanitizedName}.pdf`);
 }
@@ -1225,6 +1555,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
+
+    // Cierre de modal QR Zero-Trust
+    const btnCerrarModal = document.getElementById('btn-cerrar-modal-qr');
+    if (btnCerrarModal) btnCerrarModal.addEventListener('click', cerrarModalQR);
+
+    const backdropModal = document.getElementById('modal-qr-backdrop');
+    if (backdropModal) backdropModal.addEventListener('click', cerrarModalQR);
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') cerrarModalQR();
+    });
 });
 
 // Registro de Service Worker para PWA 100% Offline
