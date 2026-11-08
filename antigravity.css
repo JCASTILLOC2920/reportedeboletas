@@ -263,8 +263,10 @@ body {
 }
 
 .btn-action-icon {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: 10px;
     background: var(--surface-glass);
     border: 1px solid var(--border-glass);
@@ -484,10 +486,10 @@ select option {
     background: rgba(14, 165, 233, 0.15);
     border: 1px solid rgba(56, 189, 248, 0.4);
     color: var(--accent-secondary);
-    padding: 6px 12px;
-    min-height: 32px;
+    padding: 8px 14px;
+    min-height: 44px;
     border-radius: 8px;
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.5px;
     cursor: pointer;
@@ -682,7 +684,8 @@ select option {
 .table-container {
     background: var(--surface-glass);
     border-radius: 18px;
-    overflow: hidden;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid var(--border-glass);
     box-shadow: var(--card-shadow);
 }
@@ -743,16 +746,17 @@ tbody tr:hover {
 }
 
 .btn-mini {
-    min-height: 36px;
-    min-width: 36px;
-    padding: 6px 12px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
     border: none;
-    border-radius: 8px;
-    font-size: 0.75rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     transition: transform var(--duration-fast), filter var(--duration-fast);
 }
@@ -963,6 +967,22 @@ tbody tr:hover {
 
     td:last-child {
         border-bottom: none;
+    }
+
+    /* Solución Desborde Móvil Fila Acciones (320px - 414px) */
+    td[data-label="ACCIONES"] {
+        padding: 0.75rem 0.5rem !important;
+        padding-left: 10px !important;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    td[data-label="ACCIONES"]::before {
+        position: static;
+        width: auto;
+        margin-right: auto;
+        padding-right: 8px;
     }
 
     td::before {
@@ -1193,6 +1213,9 @@ tbody tr:hover {
     border-radius: 20px;
     width: 100%;
     max-width: 640px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 35px rgba(56, 189, 248, 0.2);
     overflow: hidden;
     animation: modalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -1235,7 +1258,12 @@ tbody tr:hover {
     line-height: 1;
     cursor: pointer;
     transition: color 0.15s;
-    padding: 0 4px;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
 }
 .ag-modal-close:hover {
     color: var(--error-vivid);
@@ -1247,6 +1275,8 @@ tbody tr:hover {
     grid-template-columns: 210px 1fr;
     gap: 1.5rem;
     align-items: start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .modal-qr-display {
@@ -1400,10 +1430,15 @@ tbody tr:hover {
     background: rgba(56, 189, 248, 0.15);
     border: 1px solid rgba(56, 189, 248, 0.35);
     color: var(--accent-secondary);
-    padding: 5px 10px;
-    border-radius: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 8px;
     cursor: pointer;
-    font-size: 0.75rem;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: all 0.15s;
 }
 .btn-copy:hover {
@@ -1441,4 +1476,309 @@ tbody tr:hover {
         align-self: center;
     }
 }
+
+/* =============================================================================
+   8. SISTEMA DE NOTIFICACIONES TOAST ANTIGRAVITY (BIOTECH ZERO-TRUST)
+   Reemplazo integral de alert() con iconos biotecnológicos y progreso
+   ============================================================================= */
+#ag-toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 440px;
+    width: calc(100% - 40px);
+    pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    #ag-toast-container {
+        top: 12px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-width: none;
+    }
+}
+
+.ag-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 12px;
+    padding: 14px 16px 16px 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.15);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    animation: toast-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.ag-toast.toast-hiding {
+    opacity: 0;
+    transform: translateX(30px) scale(0.95);
+}
+
+.ag-toast.success {
+    border-left: 4px solid var(--accent-emerald-bright);
+}
+.ag-toast.error {
+    border-left: 4px solid var(--error-vivid);
+}
+.ag-toast.warning {
+    border-left: 4px solid #f59e0b;
+}
+.ag-toast.info {
+    border-left: 4px solid var(--accent-secondary);
+}
+
+.toast-icon-wrap {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+.ag-toast.success .toast-icon-wrap {
+    color: var(--accent-emerald-bright);
+    filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.45));
+}
+.ag-toast.error .toast-icon-wrap {
+    color: var(--error-vivid);
+    filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.45));
+}
+.ag-toast.warning .toast-icon-wrap {
+    color: #f59e0b;
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.45));
+}
+.ag-toast.info .toast-icon-wrap {
+    color: var(--accent-secondary);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.45));
+}
+
+.toast-body-block {
+    flex: 1;
+    min-width: 0;
+}
+.toast-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+    letter-spacing: 0.3px;
+    margin-bottom: 2px;
+}
+.toast-desc {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.toast-close-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+    transition: color 0.15s ease;
+}
+.toast-close-btn:hover {
+    color: var(--text-main);
+}
+
+.toast-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    width: 100%;
+}
+.ag-toast.success .toast-progress { background: var(--accent-emerald-bright); }
+.ag-toast.error .toast-progress { background: var(--error-vivid); }
+.ag-toast.warning .toast-progress { background: #f59e0b; }
+.ag-toast.info .toast-progress { background: var(--accent-secondary); }
+
+@keyframes toast-slide-in {
+    from {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* =============================================================================
+   9. COMPONENTE FLOTANTE "CORTANA GUIDANCE ORB" (ASISTENCIA INTELIGENTE)
+   Guía didáctica no intrusiva con micro-tips clínicos en tiempo real
+   ============================================================================= */
+.cortana-orb-container {
+    position: fixed;
+    bottom: 26px;
+    right: 26px;
+    z-index: 990;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    .cortana-orb-container {
+        bottom: 74px;
+        right: 14px;
+    }
+}
+
+.cortana-orb-btn {
+    pointer-events: auto;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0284c7 0%, #6366f1 100%);
+    border: 2px solid rgba(56, 189, 248, 0.7);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.45), 0 8px 24px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #ffffff;
+    font-size: 1.3rem;
+    transition: transform var(--duration-action) var(--ease-spring), box-shadow 0.25s ease;
+    position: relative;
+    outline: none;
+}
+.cortana-orb-btn:hover {
+    transform: scale(1.08);
+    box-shadow: 0 0 28px rgba(56, 189, 248, 0.65), 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+.cortana-orb-btn:active {
+    transform: scale(0.95);
+}
+
+.cortana-orb-btn::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(56, 189, 248, 0.5);
+    animation: cortana-pulse 2.6s infinite cubic-bezier(0.4, 0, 0.6, 1);
+    pointer-events: none;
+}
+
+@keyframes cortana-pulse {
+    0% { transform: scale(0.95); opacity: 0.8; }
+    50% { transform: scale(1.22); opacity: 0; }
+    100% { transform: scale(0.95); opacity: 0; }
+}
+
+.cortana-speech-bubble {
+    pointer-events: auto;
+    max-width: 330px;
+    width: calc(100vw - 40px);
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), 0 0 15px rgba(56, 189, 248, 0.15);
+    transform-origin: bottom right;
+    animation: cortana-pop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@keyframes cortana-pop {
+    from { opacity: 0; transform: scale(0.9) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.cortana-bubble-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    padding-bottom: 6px;
+}
+
+.cortana-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    color: var(--accent-secondary);
+    text-transform: uppercase;
+}
+.cortana-tag i {
+    color: var(--accent-emerald-bright);
+    animation: pulse-beacon 1.5s infinite;
+}
+
+.cortana-bubble-close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 4px;
+    transition: color 0.15s ease;
+}
+.cortana-bubble-close:hover {
+    color: var(--text-main);
+}
+
+.cortana-bubble-text {
+    font-size: 0.82rem;
+    color: var(--text-main);
+    line-height: 1.45;
+}
+.cortana-bubble-text strong {
+    color: var(--accent-secondary);
+}
+
+.cortana-bubble-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 4px;
+}
+
+.cortana-tip-step {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.cortana-next-btn {
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: var(--accent-secondary);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.cortana-next-btn:hover {
+    background: var(--accent-secondary);
+    color: #080c14;
+}
+
 

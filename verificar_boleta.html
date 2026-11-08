@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
     <title>JC PATH LAB - Verificación Criptográfica Zero-Trust de Boletas</title>
     <link rel="stylesheet" href="css/all.min.css">
     <script src="dexie.min.js"></script>
@@ -358,6 +358,103 @@
             text-decoration: none;
             font-weight: 600;
         }
+
+        /* Tarjeta Colapsable Didáctica: ¿Cómo verificar su comprobante? */
+        .guide-collapsible-wrap {
+            border-bottom: 1px solid var(--neutral-200);
+            background: #f8fafc;
+        }
+        .guide-toggle-btn {
+            width: 100%;
+            background: none;
+            border: none;
+            padding: 13px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.2s ease;
+        }
+        .guide-toggle-btn:hover {
+            background: #f1f5f9;
+        }
+        .guide-toggle-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--neutral-700);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .guide-toggle-chevron {
+            font-size: 12px;
+            color: var(--neutral-500);
+            transition: transform 0.2s ease;
+        }
+        .guide-toggle-chevron.rotated {
+            transform: rotate(180deg);
+        }
+        .guide-content-panel {
+            padding: 4px 24px 18px 24px;
+        }
+        .guide-steps-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-top: 6px;
+        }
+        @media (max-width: 580px) {
+            .guide-steps-grid {
+                grid-template-columns: 1fr;
+            }
+            .guide-toggle-btn {
+                padding: 12px 16px;
+            }
+            .guide-content-panel {
+                padding: 4px 16px 14px 16px;
+            }
+        }
+        .guide-step-card {
+            background: #ffffff;
+            border: 1px solid var(--neutral-200);
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+        .guide-step-num {
+            background: var(--primary);
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 800;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+        .guide-step-icon {
+            font-size: 18px;
+            color: var(--primary);
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+        .guide-step-body h4 {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--neutral-900);
+            margin-bottom: 3px;
+        }
+        .guide-step-body p {
+            font-size: 11.5px;
+            color: var(--neutral-600);
+            line-height: 1.4;
+        }
     </style>
 </head>
 <body>
@@ -378,6 +475,37 @@
                 <span>ZERO-TRUST SOBERANO</span>
             </div>
         </header>
+
+        <!-- Tarjeta Colapsable Didáctica: ¿Cómo verificar su comprobante? -->
+        <div class="guide-collapsible-wrap">
+            <button type="button" class="guide-toggle-btn" id="btn-toggle-guide" aria-expanded="false">
+                <span class="guide-toggle-title">
+                    <i class="fas fa-circle-question" style="color: #38bdf8;"></i>
+                    ¿Cómo verificar su comprobante? (Guía Rápida)
+                </span>
+                <i class="fas fa-chevron-down guide-toggle-chevron" id="guide-chevron"></i>
+            </button>
+            <div class="guide-content-panel" id="guide-panel" style="display: none;">
+                <div class="guide-steps-grid">
+                    <div class="guide-step-card">
+                        <div class="guide-step-num">1</div>
+                        <div class="guide-step-icon"><i class="fas fa-qrcode"></i></div>
+                        <div class="guide-step-body">
+                            <h4>Escaneo Automático QR</h4>
+                            <p>Enfoca con la cámara de tu celular el código QR impreso en la boleta física o PDF. El sistema verificará la autenticidad al instante sin escribir nada.</p>
+                        </div>
+                    </div>
+                    <div class="guide-step-card">
+                        <div class="guide-step-num">2</div>
+                        <div class="guide-step-icon"><i class="fas fa-keyboard"></i></div>
+                        <div class="guide-step-body">
+                            <h4>Consulta Manual por Código</h4>
+                            <p>Ingresa el código oficial (ej. <strong>BOL-2026-0001</strong>) ubicado en la esquina superior del comprobante. La firma digital es opcional para verificación extendida.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <!-- 2. Búsqueda Rápida Manual -->
         <div class="manual-query-card">
@@ -541,7 +669,7 @@
             return sha256_pure_js(unescape(encodeURIComponent(cadena)));
         }
 
-        async function ejecutarVerificacion(codigoParam, sigParam) {
+        async function ejecutarVerificacion(codigoParam, sigParam, urlData = null) {
             const banner = document.getElementById('status-banner');
             const icon = document.getElementById('status-icon');
             const title = document.getElementById('status-title');
@@ -559,9 +687,18 @@
 
             if (!codigo) {
                 banner.className = 'status-banner invalid';
-                icon.className = 'fas fa-triangle-exclamation';
+                icon.className = 'fas fa-shield-halved';
                 title.textContent = 'INGRESE CÓDIGO DE BOLETA';
-                desc.textContent = 'Escanee el código QR impreso en el comprobante o ingrese el código y hash superior.';
+                desc.textContent = 'Escanee el código QR impreso en el comprobante o ingrese el código y firma digital.';
+                return;
+            }
+
+            // Exigencia estricta Zero-Trust: La firma debe estar presente y tener al menos 32 caracteres hexadecimales
+            if (!firma || firma.length < 32) {
+                banner.className = 'status-banner invalid';
+                icon.className = 'fas fa-shield-slash';
+                title.textContent = 'FIRMA DIGITAL REQUERIDA (PROTOCOLO ZERO-TRUST)';
+                desc.textContent = 'Acceso bloqueado: El comprobante no contiene firma o la firma es incompleta (se requieren al menos 32 caracteres hexadecimales).';
                 return;
             }
 
@@ -598,11 +735,23 @@
                 }
             }
 
+            // Fallback Soberano Móvil: Parámetros canónicos empaquetados en el QR
+            if (!boletaEncontrada && urlData && urlData.ruc && urlData.total && urlData.fecha) {
+                boletaEncontrada = {
+                    codigo: codigo,
+                    ruc: urlData.ruc,
+                    total: parseFloat(urlData.total) || 0,
+                    fecha: urlData.fecha,
+                    razonSocial: urlData.razonSocial || 'Institución / Paciente Clínico',
+                    numMuestras: urlData.numMuestras || 1
+                };
+            }
+
             if (!boletaEncontrada) {
                 banner.className = 'status-banner invalid';
-                icon.className = 'fas fa-circle-xmark';
-                title.textContent = 'DOCUMENTO ADULTERADO O NO REGISTRADO EN JC PATH LAB';
-                desc.textContent = `Alerta de Fraude: El código ${codigo} no existe en los registros oficiales ni en la base notarial.`;
+                icon.className = 'fas fa-file-circle-question';
+                title.textContent = 'COMPROBANTE NO LOCALIZADO EN REGISTROS';
+                desc.textContent = `El código ${codigo} no se encuentra registrado en los archivos del laboratorio. Verifique haber escrito el código exactamente (ej. BOL-2026-0001) o escanee el código QR impreso.`;
                 return;
             }
 
@@ -617,10 +766,10 @@
             const hashCalculado = await calcularSHA256(cargaConSecreto);
             const firmaEsperada = hashCalculado.substring(0, 32).toLowerCase();
 
-            // Comparar firma
-            const coincide = firma && (firma === firmaEsperada || firmaEsperada.startsWith(firma) || (firma.length >= 16 && firmaEsperada.startsWith(firma.substring(0, 16))));
+            // Comparación Estricta Zero-Trust (Debe coincidir de forma exacta la firma completa de 32 hex)
+            const coincide = (firma === firmaEsperada) || (firma.length >= 32 && firmaEsperada.startsWith(firma));
 
-            if (coincide || !firma) {
+            if (coincide) {
                 banner.className = 'status-banner valid';
                 icon.className = 'fas fa-shield-check';
                 title.textContent = 'BOLETA AUTÉNTICA - REGISTRADA EN JC PATH LAB';
@@ -641,16 +790,42 @@
                 body.style.display = 'block';
             } else {
                 banner.className = 'status-banner invalid';
-                icon.className = 'fas fa-triangle-exclamation';
-                title.textContent = 'ALERTA: FIRMA INVÁLIDA O COMPROBANTE ADULTERADO';
-                desc.textContent = `La boleta ${codigo} existe, pero el sello criptográfico proporcionado no coincide con el registro original.`;
+                icon.className = 'fas fa-shield-halved';
+                title.textContent = 'DISCREPANCIA CRIPTOGRÁFICA EN FIRMA DIGITAL';
+                desc.textContent = `La boleta ${codigo} se encuentra registrada, pero el sello criptográfico proporcionado no coincide con el registro original inmutable.`;
             }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            const btnToggleGuide = document.getElementById('btn-toggle-guide');
+            const guidePanel = document.getElementById('guide-panel');
+            const guideChevron = document.getElementById('guide-chevron');
+            if (btnToggleGuide && guidePanel) {
+                btnToggleGuide.addEventListener('click', () => {
+                    const isHidden = guidePanel.style.display === 'none';
+                    guidePanel.style.display = isHidden ? 'block' : 'none';
+                    btnToggleGuide.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+                    if (guideChevron) {
+                        guideChevron.classList.toggle('rotated', isHidden);
+                    }
+                });
+            }
             const params = new URLSearchParams(window.location.search);
             const codParam = params.get('id') || params.get('c') || params.get('codigo') || '';
             const sigParam = params.get('sig') || params.get('h') || params.get('hash') || '';
+            const rucParam = params.get('ruc') || params.get('r') || '';
+            const totalParam = params.get('total') || params.get('t') || '';
+            const fechaParam = params.get('f') || params.get('fecha') || '';
+            const razonParam = params.get('rz') || params.get('razon') || '';
+            const muestrasParam = params.get('m') || params.get('muestras') || '1';
+
+            const urlData = (rucParam && totalParam && fechaParam) ? {
+                ruc: rucParam,
+                total: totalParam,
+                fecha: fechaParam,
+                razonSocial: razonParam,
+                numMuestras: parseInt(muestrasParam) || 1
+            } : null;
 
             if (codParam) {
                 document.getElementById('input-codigo').value = codParam;
@@ -662,11 +837,11 @@
             document.getElementById('btn-verificar-manual').addEventListener('click', () => {
                 const c = document.getElementById('input-codigo').value;
                 const s = document.getElementById('input-hash').value;
-                ejecutarVerificacion(c, s);
+                ejecutarVerificacion(c, s, urlData);
             });
 
             if (codParam) {
-                ejecutarVerificacion(codParam, sigParam);
+                ejecutarVerificacion(codParam, sigParam, urlData);
             } else {
                 const banner = document.getElementById('status-banner');
                 const icon = document.getElementById('status-icon');
@@ -675,7 +850,7 @@
                 banner.className = 'status-banner loading';
                 icon.className = 'fas fa-qrcode';
                 title.textContent = 'SISTEMA DE VERIFICACIÓN ZERO-TRUST';
-                desc.textContent = 'Ingrese el código de la boleta y la firma digital para verificar autenticidad en tiempo real.';
+                desc.textContent = 'Ingrese el código de la boleta y la firma digital (32 caracteres hexadecimales) para verificar autenticidad en tiempo real.';
             }
         });
     </script>

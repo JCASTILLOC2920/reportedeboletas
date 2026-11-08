@@ -122,10 +122,35 @@ async function generarSelloCriptograficoBoleta(b) {
     };
 }
 
+// Parametrización canónica universal del código QR para validación local móvil y remota
+function construirUrlQRBoleta(b, sello) {
+    const totalNum = typeof b.total === 'number' ? b.total : parseFloat(b.total || 0);
+    const totalStr = totalNum.toFixed(2);
+    const rucStr = encodeURIComponent(String(b.ruc || '00000000000').trim());
+    const fechaStr = encodeURIComponent(String(b.fecha || '').trim());
+    const codStr = encodeURIComponent(String(b.codigo || '').trim().toUpperCase());
+    const sigStr = encodeURIComponent(sello.firmaTruncada);
+    const razonStr = encodeURIComponent(String(b.razonSocial || '').trim());
+    const muestrasStr = encodeURIComponent(String(b.numMuestras || 1));
+    return `verificar_boleta.html?id=${codStr}&ruc=${rucStr}&total=${totalStr}&f=${fechaStr}&rz=${razonStr}&m=${muestrasStr}&sig=${sigStr}`;
+}
+
+// --- UTILIDAD DE REBOTE (DEBOUNCE) DE ALTO RENDIMIENTO (TITÁN & PRIME) ---
+function debounce(fn, delay = 250) {
+    let timeoutId;
+    return function (...args) {
+        if (timeoutId) clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => {
+            fn.apply(this, args);
+        }, delay);
+    };
+}
+
 function generarQRCodeDataURL(texto, tamano = 220) {
     return new Promise((resolve) => {
+        let container = null;
         try {
-            const container = document.createElement('div');
+            container = document.createElement('div');
             container.style.position = 'fixed';
             container.style.left = '-9999px';
             container.style.top = '-9999px';
@@ -147,28 +172,38 @@ function generarQRCodeDataURL(texto, tamano = 220) {
                 let canvas = container.querySelector('canvas');
                 if (canvas) {
                     const dataUrl = canvas.toDataURL('image/png');
-                    if (container.parentNode) container.parentNode.removeChild(container);
+                    if (container && container.parentNode) container.parentNode.removeChild(container);
+                    container = null;
                     return resolve(dataUrl);
                 }
 
                 setTimeout(() => {
                     let dataUrl = '';
-                    canvas = container.querySelector('canvas');
-                    if (canvas) {
-                        dataUrl = canvas.toDataURL('image/png');
-                    } else {
-                        const img = container.querySelector('img');
-                        if (img && img.src) dataUrl = img.src;
+                    try {
+                        canvas = container ? container.querySelector('canvas') : null;
+                        if (canvas) {
+                            dataUrl = canvas.toDataURL('image/png');
+                        } else if (container) {
+                            const img = container.querySelector('img');
+                            if (img && img.src) dataUrl = img.src;
+                        }
+                    } catch (err) {
+                        console.warn("Fallo lectura async canvas QR:", err);
+                    } finally {
+                        if (container && container.parentNode) container.parentNode.removeChild(container);
+                        container = null;
+                        resolve(dataUrl || null);
                     }
-                    if (container.parentNode) container.parentNode.removeChild(container);
-                    resolve(dataUrl);
                 }, 40);
             } else {
-                if (container.parentNode) container.parentNode.removeChild(container);
+                if (container && container.parentNode) container.parentNode.removeChild(container);
+                container = null;
                 resolve(null);
             }
         } catch (e) {
             console.error("Error generando QR code local:", e);
+            if (container && container.parentNode) container.parentNode.removeChild(container);
+            container = null;
             resolve(null);
         }
     });
@@ -488,7 +523,7 @@ const CANONICAL_CLINICAS = [
     }
 ];
 
-// --- INICIALIZACIÓN DE LA RED NEURAL LOCAL (DEXIE) ---
+// --- INICIALIZACIÓN DE LA RED NEURAL LOCAL (DEXIE v9 CON COLA PERSISTENTE) ---
 async function initDatabase() {
     try {
         db = new Dexie('LaboratorioDB');
@@ -496,13 +531,92 @@ async function initDatabase() {
             clientes: '++id, &ruc, razonSocial, createdAt',
             boletas: '++id, codigo, ruc, fecha, createdAt, [fecha+ruc]'
         });
+        db.version(9).stores({
+            clientes: '++id, &ruc, razonSocial, createdAt',
+            boletas: '++id, codigo, ruc, fecha, createdAt, [fecha+ruc], syncStatus',
+            sync_queue: '++id, tipo, estado, intentos, createdAt'
+        });
         await db.open();
-        console.log("✅ Base de Datos Dexie Online (LaboratorioDB v8 Soberana).");
+        console.log("✅ Base de Datos Dexie Online (LaboratorioDB v9 Soberana con sync_queue).");
         
         // Auto-población garantizada y corrección de datos de contacto
         await seedCanonicalClinicas();
+        // Procesar cola de sincronización pendiente
+        procesarColaSincronizacion();
     } catch (e) {
         console.error("❌ Fallo crítico en DB Dexie:", e);
+    }
+}
+
+// --- COLA DE SINCRONIZACIÓN PERSISTENTE (DEXIE -> SQLite / n8n) ---
+async function encolarSincronizacion(tipo, data) {
+    try {
+        if (!db || !db.sync_queue) return;
+        await db.sync_queue.add({
+            tipo,
+            data,
+            estado: 'pendiente',
+            intentos: 0,
+            createdAt: new Date().toISOString()
+        });
+        procesarColaSincronizacion();
+    } catch (e) {
+        console.warn("Aviso al encolar en sync_queue:", e);
+    }
+}
+
+async function procesarColaSincronizacion() {
+    if (!db || !db.sync_queue) return;
+    try {
+        const pendientes = await db.sync_queue.where('estado').equals('pendiente').toArray();
+        if (!pendientes || pendientes.length === 0) return;
+
+        console.log(`🔄 Procesando cola de sincronización: ${pendientes.length} elementos pendientes...`);
+        for (const item of pendientes) {
+            let n8nOk = false;
+            let sqliteOk = false;
+
+            try {
+                if (item.tipo === 'boleta') {
+                    // 1. Persistir en n8n
+                    const resN8n = await fetchSovereign('/webhook/guardar-boleta', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item.data)
+                    });
+                    if (resN8n) n8nOk = true;
+
+                    // 2. Persistir en SQLite (FastAPI 8010)
+                    const resSqlite = await fetch('http://localhost:8010/api/guardar-boleta', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item.data)
+                    });
+                    if (resSqlite && resSqlite.ok) sqliteOk = true;
+                } else if (item.tipo === 'cliente') {
+                    const resCli = await fetchSovereign('/webhook/guardar-cliente', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item.data)
+                    });
+                    if (resCli) n8nOk = true;
+                }
+            } catch (err) {
+                // Falla conexión transitoria
+            }
+
+            if (n8nOk || sqliteOk) {
+                await db.sync_queue.update(item.id, { estado: 'sincronizado', syncedAt: new Date().toISOString() });
+                if (item.tipo === 'boleta' && item.data && item.data.codigo) {
+                    const b = await db.boletas.where('codigo').equals(item.data.codigo).first();
+                    if (b) await db.boletas.update(b.id, { syncStatus: 'sincronizado' });
+                }
+            } else {
+                await db.sync_queue.update(item.id, { intentos: (item.intentos || 0) + 1 });
+            }
+        }
+    } catch (e) {
+        console.warn("Aviso procesando sync_queue:", e);
     }
 }
 
@@ -513,45 +627,50 @@ async function seedCanonicalClinicas() {
         let countNuevas = 0;
         let countActualizadas = 0;
 
-        for (const c of CANONICAL_CLINICAS) {
-            const existe = await db.clientes.where('ruc').equals(c.ruc).first();
-            if (!existe) {
-                await db.clientes.add({
-                    ruc: c.ruc,
-                    razonSocial: c.razonSocial,
-                    nombreComercial: c.nombreComercial || c.razonSocial,
-                    direccion: c.direccion || '',
-                    telefono: c.telefono || '',
-                    tarifaBase: c.tarifaBase || 70.0,
-                    ciudad: c.ciudad || 'Lima',
-                    tipo: c.tipo || 'Clínica',
-                    contacto: c.contacto || '',
-                    createdAt: c.createdAt || new Date().toISOString()
-                });
-                countNuevas++;
-            } else {
-                // Actualizar obligatoriamente si es el registro particular o contiene dirección antigua
-                const updates = {};
-                const esParticular = c.ruc === '00000000000';
-                const tieneAntigua = existe.direccion && existe.direccion.includes('Cutervo');
+        // Transacción Atómica Optimizada (Prime): 1 sola transacción en lugar de 44 individuales
+        await db.transaction('rw', db.clientes, async () => {
+            const todosExistentes = await db.clientes.toArray();
+            const rucMap = new Map(todosExistentes.map(item => [item.ruc, item]));
 
-                if (esParticular || tieneAntigua) {
-                    updates.direccion = c.direccion;
-                    updates.telefono = c.telefono;
-                    updates.ciudad = c.ciudad;
-                    updates.tarifaBase = c.tarifaBase;
+            for (const c of CANONICAL_CLINICAS) {
+                const existe = rucMap.get(c.ruc);
+                if (!existe) {
+                    await db.clientes.add({
+                        ruc: c.ruc,
+                        razonSocial: c.razonSocial,
+                        nombreComercial: c.nombreComercial || c.razonSocial,
+                        direccion: c.direccion || '',
+                        telefono: c.telefono || '',
+                        tarifaBase: c.tarifaBase || 70.0,
+                        ciudad: c.ciudad || 'Lima',
+                        tipo: c.tipo || 'Clínica',
+                        contacto: c.contacto || '',
+                        createdAt: c.createdAt || new Date().toISOString()
+                    });
+                    countNuevas++;
                 } else {
-                    if (!existe.direccion && c.direccion) updates.direccion = c.direccion;
-                    if (!existe.telefono && c.telefono) updates.telefono = c.telefono;
-                    if (!existe.tarifaBase && c.tarifaBase) updates.tarifaBase = c.tarifaBase;
-                }
+                    const updates = {};
+                    const esParticular = c.ruc === '00000000000';
+                    const tieneAntigua = existe.direccion && existe.direccion.includes('Cutervo');
 
-                if (Object.keys(updates).length > 0) {
-                    await db.clientes.update(existe.id, updates);
-                    countActualizadas++;
+                    if (esParticular || tieneAntigua) {
+                        updates.direccion = c.direccion;
+                        updates.telefono = c.telefono;
+                        updates.ciudad = c.ciudad;
+                        updates.tarifaBase = c.tarifaBase;
+                    } else {
+                        if (!existe.direccion && c.direccion) updates.direccion = c.direccion;
+                        if (!existe.telefono && c.telefono) updates.telefono = c.telefono;
+                        if (!existe.tarifaBase && c.tarifaBase) updates.tarifaBase = c.tarifaBase;
+                    }
+
+                    if (Object.keys(updates).length > 0) {
+                        await db.clientes.update(existe.id, updates);
+                        countActualizadas++;
+                    }
                 }
             }
-        }
+        });
         console.log(`🏛️ Catálogo verificado: ${countNuevas} nuevas sembradas, ${countActualizadas} actualizadas con dirección oficial.`);
     } catch (err) {
         console.warn("⚠️ Aviso al sembrar catálogo en Dexie:", err);
@@ -617,55 +736,59 @@ async function syncFromSovereignDB() {
     if (spinner) spinner.style.display = 'block';
 
     try {
-        // 1. Sincronizar Clientes desde n8n
+        // 1. Sincronizar Clientes desde n8n (Transacción atómica)
         const dataClientes = await fetchSovereign('/webhook/obtener-clientes');
         if (dataClientes && Array.isArray(dataClientes.clientes)) {
-            for (const c of dataClientes.clientes) {
-                const existe = await db.clientes.where('ruc').equals(c.ruc).first();
-                if (existe) {
-                    await db.clientes.update(existe.id, {
-                        razonSocial: c.razonSocial,
-                        direccion: c.direccion,
-                        telefono: c.telefono,
-                        tarifaBase: c.tarifaBase || 70.0
-                    });
-                } else {
-                    await db.clientes.add({
-                        ruc: c.ruc,
-                        razonSocial: c.razonSocial,
-                        direccion: c.direccion,
-                        telefono: c.telefono,
-                        tarifaBase: c.tarifaBase || 70.0,
-                        createdAt: c.createdAt || new Date().toISOString()
-                    });
+            await db.transaction('rw', db.clientes, async () => {
+                for (const c of dataClientes.clientes) {
+                    const existe = await db.clientes.where('ruc').equals(c.ruc).first();
+                    if (existe) {
+                        await db.clientes.update(existe.id, {
+                            razonSocial: c.razonSocial,
+                            direccion: c.direccion,
+                            telefono: c.telefono,
+                            tarifaBase: c.tarifaBase || 70.0
+                        });
+                    } else {
+                        await db.clientes.add({
+                            ruc: c.ruc,
+                            razonSocial: c.razonSocial,
+                            direccion: c.direccion,
+                            telefono: c.telefono,
+                            tarifaBase: c.tarifaBase || 70.0,
+                            createdAt: c.createdAt || new Date().toISOString()
+                        });
+                    }
                 }
-            }
+            });
             console.log(`✅ Clientes remotos sincronizados desde n8n: ${dataClientes.clientes.length}`);
         }
 
-        // 2. Sincronizar Boletas desde n8n
+        // 2. Sincronizar Boletas desde n8n (Transacción atómica)
         const dataBoletas = await fetchSovereign('/webhook/obtener-boletas');
         if (dataBoletas && Array.isArray(dataBoletas.boletas)) {
-            for (const b of dataBoletas.boletas) {
-                const existe = await db.boletas.where('codigo').equals(b.codigo).first();
-                const montos = Array.isArray(b.montos) ? b.montos : (typeof b.montos === 'string' ? JSON.parse(b.montos || '[]') : []);
-                const registro = {
-                    codigo: b.codigo,
-                    clienteId: b.clienteId,
-                    razonSocial: b.razonSocial,
-                    ruc: b.ruc,
-                    total: b.total,
-                    montos: montos,
-                    numMuestras: b.numMuestras || montos.length,
-                    fecha: b.fecha,
-                    createdAt: b.createdAt || new Date().toISOString()
-                };
-                if (existe) {
-                    await db.boletas.update(existe.id, registro);
-                } else {
-                    await db.boletas.add(registro);
+            await db.transaction('rw', db.boletas, async () => {
+                for (const b of dataBoletas.boletas) {
+                    const existe = await db.boletas.where('codigo').equals(b.codigo).first();
+                    const montos = Array.isArray(b.montos) ? b.montos : (typeof b.montos === 'string' ? JSON.parse(b.montos || '[]') : []);
+                    const registro = {
+                        codigo: b.codigo,
+                        clienteId: b.clienteId,
+                        razonSocial: b.razonSocial,
+                        ruc: b.ruc,
+                        total: b.total,
+                        montos: montos,
+                        numMuestras: b.numMuestras || montos.length,
+                        fecha: b.fecha,
+                        createdAt: b.createdAt || new Date().toISOString()
+                    };
+                    if (existe) {
+                        await db.boletas.update(existe.id, registro);
+                    } else {
+                        await db.boletas.add(registro);
+                    }
                 }
-            }
+            });
             console.log(`✅ Boletas remotas sincronizadas desde n8n: ${dataBoletas.boletas.length}`);
         }
 
@@ -692,15 +815,234 @@ function handleAuth() {
     syncFromSovereignDB();
 }
 
+
+// =============================================================================
+// SISTEMA DE NOTIFICACIONES TOAST ANTIGRAVITY (BIOTECH ZERO-TRUST)
+// Reemplazo no bloqueante para window.alert() con iconos biotecnológicos y progreso
+// =============================================================================
+function showToast(message, type = 'info', duration = 3500) {
+    let container = document.getElementById('ag-toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'ag-toast-container';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `ag-toast ${type}`;
+
+    let iconClass = 'fa-circle-info';
+    let defaultTitle = 'INFORMACIÓN OPERATIVA';
+    if (type === 'success') {
+        iconClass = 'fa-circle-check';
+        defaultTitle = 'OPERACIÓN EXITOSA';
+    } else if (type === 'error') {
+        iconClass = 'fa-circle-xmark';
+        defaultTitle = 'ERROR DEL SISTEMA';
+    } else if (type === 'warning') {
+        iconClass = 'fa-triangle-exclamation';
+        defaultTitle = 'AVISO REQUERIDO';
+    }
+
+    toast.innerHTML = `
+        <div class="toast-icon-wrap">
+            <i class="fas ${iconClass}"></i>
+        </div>
+        <div class="toast-body-block">
+            <div class="toast-title">${defaultTitle}</div>
+            <div class="toast-desc">${escapeHtml(message).replace(/\n/g, '<br>')}</div>
+        </div>
+        <button type="button" class="toast-close-btn" title="Cerrar">&times;</button>
+        <div class="toast-progress"></div>
+    `;
+
+    container.appendChild(toast);
+
+    const progressBar = toast.querySelector('.toast-progress');
+    if (progressBar) {
+        progressBar.style.transition = `width ${duration}ms linear`;
+        progressBar.style.width = '100%';
+        setTimeout(() => {
+            if (progressBar) progressBar.style.width = '0%';
+        }, 20);
+    }
+
+    let dismissed = false;
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        toast.classList.add('toast-hiding');
+        setTimeout(() => {
+            if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 260);
+    };
+
+    toast.querySelector('.toast-close-btn').onclick = dismiss;
+    const timeoutId = setTimeout(dismiss, duration);
+
+    toast.addEventListener('mouseenter', () => {
+        clearTimeout(timeoutId);
+        if (progressBar) progressBar.style.transition = 'none';
+    });
+    toast.addEventListener('mouseleave', () => {
+        setTimeout(dismiss, 1200);
+    });
+
+    return toast;
+}
+
+// Red de seguridad: Sobrescribir window.alert nativo
+window.alert = function(msg) {
+    showToast(msg, 'info');
+};
+
+// =============================================================================
+// COMPONENTE FLOTANTE CORTANA GUIDANCE ORB (ASISTENTE DIDÁCTICA)
+// Guía contextual no intrusiva con micro-tips clínicos
+// =============================================================================
+const CORTANA_TIPS = {
+    inicio: [
+        "Centro de Operaciones listo. Seleccione 'Emitir' para facturar muestras o 'Integrar' para registrar una nueva clínica.",
+        "Soberanía 100% Offline: Todos los comprobantes se firman localmente con SHA-256 inmutable."
+    ],
+    registro: [
+        "Escriba la razón social para autocompletar RUC y dirección desde nuestro catálogo médico verificado.",
+        "Los datos registrados quedan persistidos en el nodo local Dexie y se replican al contenedor n8n."
+    ],
+    listado: [
+        "Cartera sincronizada: Puede filtrar por RUC o ciudad para localizar clínicas rápidamente.",
+        "Cada cliente conserva su tarifa médica arancelaria base preconfigurada (S/ 70.00)."
+    ],
+    plantilla: [
+        "Seleccione la entidad: el total se recalculará según la tarifa base sugerida (S/ 70.00).",
+        "Puede agregar o reducir muestras clínicas; cada espécimen puede tener un costo individual personalizado.",
+        "Al generar la boleta, se creará un código QR criptográfico compatible con el validador oficial."
+    ],
+    'registro-boletas': [
+        "Archivo Maestro: Presione 'QR' para ver la verificación Zero-Trust o 'PDF' para descargar en alta resolución (300+ DPI).",
+        "Los comprobantes generados no pueden ser adulterados gracias al sello criptográfico de 64 caracteres."
+    ]
+};
+
+let cortanaCurrentSection = 'inicio';
+let cortanaTipIndex = 0;
+let cortanaBubbleVisible = true;
+let cortanaAutoDismissTimer = null;
+
+function initCortanaOrb() {
+    let orbContainer = document.getElementById('cortana-orb-container');
+    if (!orbContainer) {
+        orbContainer = document.createElement('div');
+        orbContainer.id = 'cortana-orb-container';
+        orbContainer.className = 'cortana-orb-container';
+        document.body.appendChild(orbContainer);
+    }
+
+    orbContainer.innerHTML = `
+        <div class="cortana-speech-bubble" id="cortana-speech-bubble">
+            <div class="cortana-bubble-header">
+                <div class="cortana-tag">
+                    <i class="fas fa-sparkles"></i>
+                    <span>CORTANA &bull; GUÍA DIDÁCTICA</span>
+                </div>
+                <button type="button" class="cortana-bubble-close" id="cortana-close-btn" title="Minimizar sugerencia">&times;</button>
+            </div>
+            <div class="cortana-bubble-text" id="cortana-bubble-text">
+                Centro de Operaciones listo. Seleccione 'Emitir' para facturar o 'Integrar' para agregar clínicas.
+            </div>
+            <div class="cortana-bubble-footer">
+                <span class="cortana-tip-step" id="cortana-tip-counter">Tip 1 de 2</span>
+                <button type="button" class="cortana-next-btn" id="cortana-next-btn">Siguiente &rarr;</button>
+            </div>
+        </div>
+        <button type="button" class="cortana-orb-btn" id="cortana-orb-btn" title="Asistente Didáctica CORTANA">
+            <i class="fas fa-brain"></i>
+        </button>
+    `;
+
+    const bubble = document.getElementById('cortana-speech-bubble');
+    const orbBtn = document.getElementById('cortana-orb-btn');
+    const closeBtn = document.getElementById('cortana-close-btn');
+    const nextBtn = document.getElementById('cortana-next-btn');
+
+    if (closeBtn) {
+        closeBtn.onclick = (e) => {
+            e.stopPropagation();
+            cortanaBubbleVisible = false;
+            bubble.style.display = 'none';
+        };
+    }
+
+    if (orbBtn) {
+        orbBtn.onclick = () => {
+            cortanaBubbleVisible = !cortanaBubbleVisible;
+            bubble.style.display = cortanaBubbleVisible ? 'flex' : 'none';
+            if (cortanaBubbleVisible) {
+                updateCortanaTip();
+            }
+        };
+    }
+
+    if (nextBtn) {
+        nextBtn.onclick = (e) => {
+            e.stopPropagation();
+            const tips = CORTANA_TIPS[cortanaCurrentSection] || CORTANA_TIPS.inicio;
+            cortanaTipIndex = (cortanaTipIndex + 1) % tips.length;
+            updateCortanaTip();
+        };
+    }
+
+    // Auto ocultar después de 9 segundos
+    cortanaAutoDismissTimer = setTimeout(() => {
+        if (bubble && cortanaBubbleVisible) {
+            bubble.style.display = 'none';
+            cortanaBubbleVisible = false;
+        }
+    }, 9000);
+}
+
+function updateCortanaTip() {
+    const bubble = document.getElementById('cortana-speech-bubble');
+    const textEl = document.getElementById('cortana-bubble-text');
+    const counterEl = document.getElementById('cortana-tip-counter');
+    if (!bubble || !textEl) return;
+
+    const tips = CORTANA_TIPS[cortanaCurrentSection] || CORTANA_TIPS.inicio;
+    if (cortanaTipIndex >= tips.length) cortanaTipIndex = 0;
+
+    textEl.innerHTML = tips[cortanaTipIndex];
+    if (counterEl) {
+        counterEl.textContent = `Tip ${cortanaTipIndex + 1} de ${tips.length}`;
+    }
+}
+
+function notifyCortanaSection(sectionId) {
+    cortanaCurrentSection = sectionId;
+    cortanaTipIndex = 0;
+    const bubble = document.getElementById('cortana-speech-bubble');
+    if (bubble) {
+        cortanaBubbleVisible = true;
+        bubble.style.display = 'flex';
+        updateCortanaTip();
+        if (cortanaAutoDismissTimer) clearTimeout(cortanaAutoDismissTimer);
+        cortanaAutoDismissTimer = setTimeout(() => {
+            if (bubble) {
+                bubble.style.display = 'none';
+                cortanaBubbleVisible = false;
+            }
+        }, 7500);
+    }
+}
+
 // --- GESTIÓN DE CLIENTES / CLÍNICAS ---
 async function handleAddCliente() {
     const razonSocial = document.getElementById('razon-social').value.trim();
     const ruc = document.getElementById('ruc').value.trim();
-    if (!razonSocial || !ruc) return alert("Por favor complete Razón Social y RUC/DNI.");
+    if (!razonSocial || !ruc) return showToast("Por favor complete Razón Social y RUC/DNI.", "warning");
 
     try {
         const existe = await db.clientes.where('ruc').equals(ruc).first();
-        if (existe) return alert(`El documento ${ruc} ya se encuentra registrado para "${existe.razonSocial}".`);
+        if (existe) return showToast(`El documento ${ruc} ya se encuentra registrado para "${existe.razonSocial}".`, "warning");
 
         const cliente = {
             razonSocial: razonSocial.toUpperCase(),
@@ -735,10 +1077,10 @@ async function handleAddCliente() {
         populateClientSelect();
         populateClinicasDatalist();
         
-        alert("✅ Entidad / Clínica registrada exitosamente en la Red Soberana.");
+        showToast("Entidad / Clínica registrada exitosamente en la Red Soberana.", "success");
     } catch (e) {
         console.error("Fallo en registro:", e);
-        alert("⚠️ Error en registro local: " + e.message);
+        showToast("Error en registro local: " + e.message, "error");
     }
 }
 
@@ -793,15 +1135,15 @@ async function deleteClient(id) {
 async function handleAddBoleta() {
     const clientSelect = document.getElementById('cliente-select');
     const clientId = parseInt(clientSelect.value);
-    if (!clientId) return alert("Por favor seleccione un cliente o clínica registrado.");
+    if (!clientId) return showToast("Por favor seleccione un cliente o clínica registrado.", "warning");
 
     const cliente = await db.clientes.get(clientId);
-    if (!cliente) return alert("No se encontró el registro del cliente.");
+    if (!cliente) return showToast("No se encontró el registro del cliente.", "error");
 
     const montos = Array.from(document.querySelectorAll('.costo-muestra')).map(i => parseFloat(i.value) || 0);
     const total = montos.reduce((a, b) => a + b, 0);
 
-    if (total <= 0) return alert("El monto total a facturar debe ser mayor a cero.");
+    if (total <= 0) return showToast("El monto total a facturar debe ser mayor a cero.", "warning");
     
     const codigo = await generarCodigo();
     const boleta = {
@@ -820,35 +1162,18 @@ async function handleAddBoleta() {
     const sello = await generarSelloCriptograficoBoleta(boleta);
     boleta.hashSHA256 = sello.hashCompleto;
     boleta.firmaDigital = sello.firmaTruncada;
-    boleta.qrUrl = `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(codigo)}&sig=${sello.firmaTruncada}`;
+    // URL canónica empaquetada apta para lectores móviles y verificación autónoma
+    boleta.qrUrl = construirUrlQRBoleta(boleta, sello);
+    boleta.syncStatus = 'pendiente';
 
     // 1. Guardar localmente en Dexie
     const boletaId = await db.boletas.add(boleta);
     boleta.id = boletaId;
 
-    // 2. Persistir de inmediato en n8n Docker
-    fetchSovereign('/webhook/guardar-boleta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(boleta)
-    }).then(res => {
-        console.log("✅ Boleta persistida en n8n Docker:", res);
-    }).catch(e => {
-        console.warn("Aviso persistencia local asegurada:", e);
-    });
+    // 2. Encolar en la cola persistente de sincronización (Dexie -> n8n / SQLite)
+    await encolarSincronizacion('boleta', boleta);
 
-    // 3. Persistir en FastAPI port 8010 (SQLite local directo)
-    fetch('http://localhost:8010/api/guardar-boleta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(boleta)
-    }).then(r => r.json()).then(res => {
-        console.log("✅ Boleta persistida en SQLite local 8010:", res);
-    }).catch(e => {
-        console.warn("Persistencia SQLite background:", e);
-    });
-
-    alert(`✅ Boleta generada y archivada con éxito:\n${codigo} para ${cliente.razonSocial}\nTotal: S/ ${total.toFixed(2)}\nSello Digital: ${sello.firmaTruncada}`);
+    showToast(`Boleta ${codigo} generada con éxito para ${cliente.razonSocial} (Total: S/ ${total.toFixed(2)})`, "success", 4000);
     renderBoletas();
     showSection('registro-boletas');
 }
@@ -912,10 +1237,10 @@ async function deleteBoleta(id) {
 // --- VENTANA MODAL FLOTANTE DE VALIDACIÓN ZERO-TRUST Y QR ---
 async function verQRBoleta(id) {
     const b = await db.boletas.get(id);
-    if (!b) return alert("Boleta no encontrada en la base de datos.");
+    if (!b) return showToast("Boleta no encontrada en la base de datos.", "error");
 
     const sello = await generarSelloCriptograficoBoleta(b);
-    const qrUrl = b.qrUrl || `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+    const qrUrl = b.qrUrl || construirUrlQRBoleta(b, sello);
 
     // Renderizar QR en el canvas wrap del modal
     const qrWrap = document.getElementById('modal-qr-canvas-wrap');
@@ -950,9 +1275,10 @@ async function verQRBoleta(id) {
         btnCopy.onclick = () => {
             navigator.clipboard.writeText(sello.hashCompleto).then(() => {
                 btnCopy.innerHTML = '<i class="fas fa-check"></i>';
+                showToast("Sello Hash SHA-256 copiado al portapapeles.", "success", 2500);
                 setTimeout(() => btnCopy.innerHTML = '<i class="fas fa-copy"></i>', 1500);
             }).catch(() => {
-                alert(`Hash SHA-256:\n${sello.hashCompleto}`);
+                showToast(`Sello Hash: ${sello.hashCompleto.substring(0, 24)}...`, "info", 4000);
             });
         };
     }
@@ -960,7 +1286,7 @@ async function verQRBoleta(id) {
     // Link a validador soberano
     const linkVerificar = document.getElementById('modal-qr-link-verificar');
     if (linkVerificar) {
-        linkVerificar.href = `verificar_boleta.html?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+        linkVerificar.href = qrUrl;
     }
 
     // Botón descargar PDF
@@ -1085,7 +1411,7 @@ function buildCostoInputs(num, container, defaultTarifa) {
         input.value = defaultTarifa;
         input.step = "5.00";
         input.min = "0";
-        input.oninput = calcularTotal;
+        input.oninput = debounce(calcularTotal, 200);
 
         inputWrap.appendChild(prefix);
         inputWrap.appendChild(input);
@@ -1126,8 +1452,9 @@ async function actualizarPreviewZeroTrust(total) {
         const qrBox = document.getElementById('zt-preview-qr');
         if (qrBox && typeof QRCode !== 'undefined') {
             qrBox.innerHTML = '';
+            const previewUrl = construirUrlQRBoleta(previewBoleta, sello);
             new QRCode(qrBox, {
-                text: `http://localhost:8010/verificar_boleta?id=BOL-PREVIEW&sig=${sello.firmaTruncada}`,
+                text: previewUrl,
                 width: 66,
                 height: 66,
                 colorDark: "#080c14",
@@ -1141,163 +1468,268 @@ async function actualizarPreviewZeroTrust(total) {
 }
 
 // =============================================================================
-// 4. GENERADOR DE PDF VECTORIAL DE ALTA RESOLUCIÓN Y VALIDACIÓN QR ZERO-TRUST
-// 100% Vectorial Nativo jsPDF • Textos nítidos 300+ DPI • QR Criptográfico
 // =============================================================================
+// MOTOR VECTORIAL JSPDF: CARGA PEREZOSA (LAZY LOADING) Y AUTO-PAGINACIÓN
+// =============================================================================
+let jsPDFLoadingPromise = null;
+
+function asegurarMotorPDF() {
+    const jsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : (window.jsPDF || null);
+    if (jsPDFClass) return Promise.resolve(jsPDFClass);
+
+    if (jsPDFLoadingPromise) return jsPDFLoadingPromise;
+
+    jsPDFLoadingPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'jspdf.umd.min.js';
+        script.onload = () => {
+            const cls = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : (window.jsPDF || null);
+            if (cls) {
+                console.log("✅ Motor jsPDF cargado de forma perezosa (lazy loading).");
+                resolve(cls);
+            } else {
+                reject(new Error("No se pudo inicializar la clase jsPDF"));
+            }
+        };
+        script.onerror = () => {
+            jsPDFLoadingPromise = null;
+            reject(new Error("Error al cargar el script local jspdf.umd.min.js"));
+        };
+        document.head.appendChild(script);
+    });
+
+    return jsPDFLoadingPromise;
+}
+
 async function imprimirPDF(id) {
     const b = await db.boletas.get(id);
     if (!b) return alert("Boleta no encontrada en la base de datos.");
-    
-    const jsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : (window.jsPDF || null);
-    if (!jsPDFClass) return alert("Error: El motor vectorial jsPDF no está disponible.");
-    
-    // Obtener o calcular Sello Criptográfico SHA-256
+
+    // Carga perezosa del motor vectorial jsPDF bajo demanda
+    let jsPDFClass;
+    try {
+        jsPDFClass = await asegurarMotorPDF();
+    } catch (err) {
+        console.error("Fallo al cargar motor jsPDF:", err);
+        return alert("Error: El motor vectorial jsPDF no está disponible.");
+    }
+
+    // Sello Criptográfico SHA-256 Zero-Trust
     const sello = await generarSelloCriptograficoBoleta(b);
-    const urlVerificacion = b.qrUrl || `http://localhost:8010/verificar_boleta?id=${encodeURIComponent(b.codigo)}&sig=${sello.firmaTruncada}`;
+    const urlVerificacion = construirUrlQRBoleta(b, sello);
     const qrDataUrl = await generarQRCodeDataURL(urlVerificacion, 256);
 
-    // Configuración milimétrica ISO A4 retrato
+    // Documento ISO A4 Vertical
     const doc = new jsPDFClass({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4'
     });
-    
-    // --- 1. ENCABEZADO INSTITUCIONAL VECTORIAL ---
-    // Fondo de cabecera Azul Marino Quirúrgico Slate
-    doc.setFillColor(15, 23, 42); 
-    doc.rect(0, 0, 210, 44, 'F');
 
-    // Micro-borde inferior en azul cian bio-médico
-    doc.setDrawColor(56, 189, 248);
-    doc.setLineWidth(1.0);
-    doc.line(0, 44, 210, 44);
-    
-    // Título Principal
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.text('JC PATH LAB | ANATOMÍA PATOLÓGICA', 14, 16);
-    
-    // Subtítulo de Especialidades
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(56, 189, 248);
-    doc.text('DIAGNÓSTICO HISTOPATOLÓGICO, CITOLÓGICO E INMUNOHISTOQUÍMICA', 14, 22.5);
-    
-    // Datos Oficiales del Directorio Médico
-    doc.setTextColor(226, 232, 240);
-    doc.setFontSize(8);
-    doc.text('Dirección Médica: Dr. Josehp Christopher Castillo Cuenca • CMP 58455 • RNE 029091', 14, 29);
-    
-    // DIRECCIÓN Y TELÉFONO OFICIAL ACTUALIZADOS
-    doc.setTextColor(203, 213, 225);
-    doc.setFontSize(7.5);
-    doc.text('Local: Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima | WhatsApp / Central: 986 396 733', 14, 35);
-    doc.setFontSize(7);
-    doc.setTextColor(148, 163, 184);
-    doc.text('Sistema 100% Offline Soberano • JC PATH LAB • Red Médica Especializada', 14, 40);
+    const PAGE_HEIGHT = 297;
+    const PAGE_WIDTH = 210;
+    const MARGIN_X = 14;
+    const CONTENT_WIDTH = 182;
+    const FOOTER_Y = 276;
 
-    // Recuadro Superior Derecho: Constancia de Servicio y Código
-    doc.setFillColor(255, 255, 255);
-    doc.roundedRect(142, 8, 54, 28, 2, 2, 'FD');
-    doc.setDrawColor(56, 189, 248);
-    doc.setLineWidth(0.6);
-    doc.roundedRect(142, 8, 54, 28, 2, 2, 'S');
-    
-    doc.setTextColor(15, 23, 42);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.text('CONSTANCIA DE SERVICIO', 169, 16, { align: 'center' });
-    doc.setFontSize(7);
-    doc.setTextColor(100, 116, 139);
-    doc.text('LIQUIDACIÓN TÉCNICA', 169, 21, { align: 'center' });
-    doc.setFontSize(11);
-    doc.setTextColor(2, 132, 199);
-    doc.text(b.codigo, 169, 30, { align: 'center' });
-    
-    // --- 2. TARJETA DE DATOS DEL CLIENTE / INSTITUCIÓN ---
+    // Helper: Pie de página institucional en cada página
+    function renderFooter(paginaNum, totalPaginas) {
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.4);
+        doc.line(MARGIN_X, FOOTER_Y, MARGIN_X + CONTENT_WIDTH, FOOTER_Y);
+        doc.setFontSize(7);
+        doc.setTextColor(148, 163, 184);
+        doc.setFont('helvetica', 'normal');
+        doc.text('JC PATH LAB © 2026 • Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima • Tel: 986 396 733', MARGIN_X, FOOTER_Y + 5);
+        const pagText = totalPaginas ? `Página ${paginaNum} de ${totalPaginas} • 100% Offline Soberano` : `Página ${paginaNum} • 100% Offline Soberano`;
+        doc.text(pagText, MARGIN_X + CONTENT_WIDTH, FOOTER_Y + 5, { align: 'right' });
+    }
+
+    // Helper: Cabecera completa en Página 1
+    function renderHeaderPage1() {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, PAGE_WIDTH, 44, 'F');
+        doc.setDrawColor(56, 189, 248);
+        doc.setLineWidth(1.0);
+        doc.line(0, 44, PAGE_WIDTH, 44);
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(16);
+        doc.text('JC PATH LAB | ANATOMÍA PATOLÓGICA', MARGIN_X, 16);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(56, 189, 248);
+        doc.text('DIAGNÓSTICO HISTOPATOLÓGICO, CITOLÓGICO E INMUNOHISTOQUÍMICA', MARGIN_X, 22.5);
+
+        doc.setTextColor(226, 232, 240);
+        doc.setFontSize(8);
+        doc.text('Dirección Médica: Dr. Josehp Christopher Castillo Cuenca • CMP 58455 • RNE 029091', MARGIN_X, 29);
+
+        doc.setTextColor(203, 213, 225);
+        doc.setFontSize(7.5);
+        doc.text('Local: Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima | WhatsApp / Central: 986 396 733', MARGIN_X, 35);
+        doc.setFontSize(7);
+        doc.setTextColor(148, 163, 184);
+        doc.text('Sistema 100% Offline Soberano • JC PATH LAB • Red Médica Especializada', MARGIN_X, 40);
+
+        // Recuadro Superior Derecho: Constancia y Código
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(142, 8, 54, 28, 2, 2, 'FD');
+        doc.setDrawColor(56, 189, 248);
+        doc.setLineWidth(0.6);
+        doc.roundedRect(142, 8, 54, 28, 2, 2, 'S');
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.text('CONSTANCIA DE SERVICIO', 169, 16, { align: 'center' });
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text('LIQUIDACIÓN TÉCNICA', 169, 21, { align: 'center' });
+        doc.setFontSize(11);
+        doc.setTextColor(2, 132, 199);
+        doc.text(b.codigo, 169, 30, { align: 'center' });
+    }
+
+    // Helper: Cabecera compacta para páginas de continuación
+    function renderSubHeaderContinuation(paginaNum) {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, PAGE_WIDTH, 26, 'F');
+        doc.setDrawColor(56, 189, 248);
+        doc.setLineWidth(0.8);
+        doc.line(0, 26, PAGE_WIDTH, 26);
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text(`JC PATH LAB | ANATOMÍA PATOLÓGICA (Hoja ${paginaNum})`, MARGIN_X, 12);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(56, 189, 248);
+        const safeRazonSub = (b.razonSocial || 'Particular').substring(0, 40);
+        doc.text(`Comprobante: ${b.codigo} • Destinatario: ${safeRazonSub} • Fecha: ${new Date(b.fecha).toLocaleDateString('es-PE')}`, MARGIN_X, 20);
+    }
+
+    // Helper: Cabecera de la tabla de muestras
+    function renderTableHeader(yPos) {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(MARGIN_X, yPos, CONTENT_WIDTH, 8, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.text('ITEM', 18, yPos + 5.5);
+        doc.text('CONCEPTO / DESCRIPCIÓN TÉCNICA', 36, yPos + 5.5);
+        doc.text('CANTIDAD', 135, yPos + 5.5, { align: 'center' });
+        doc.text('PRECIO UNIT.', 162, yPos + 5.5, { align: 'right' });
+        doc.text('SUBTOTAL', 190, yPos + 5.5, { align: 'right' });
+    }
+
+    // --- PÁGINA 1 ---
+    let currentPage = 1;
+    renderHeaderPage1();
+
+    // Tarjeta de Datos del Cliente
     doc.setDrawColor(226, 232, 240);
     doc.setFillColor(248, 250, 252);
-    doc.roundedRect(14, 50, 182, 34, 2, 2, 'FD');
-    
+    doc.roundedRect(MARGIN_X, 50, CONTENT_WIDTH, 34, 2, 2, 'FD');
+
     doc.setTextColor(2, 132, 199);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.text('DATOS DE LA INSTITUCIÓN O CLIENTE DESTINATARIO:', 18, 57);
-    
+
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.text('RAZÓN SOCIAL:', 18, 64);
     doc.setFont('helvetica', 'normal');
-    const wrappedRazon = doc.splitTextToSize(b.razonSocial || 'Particular', 90);
+    const safeRazon = b.razonSocial || 'Particular';
+    const wrappedRazon = doc.splitTextToSize(safeRazon, 90);
     doc.text(wrappedRazon, 44, 64);
-    
+
     doc.setFont('helvetica', 'bold');
     doc.text('RUC / DNI:', 18, 71);
     doc.setFont('helvetica', 'normal');
     doc.text(b.ruc || '00000000000', 44, 71);
-    
+
     doc.setFont('helvetica', 'bold');
     doc.text('FECHA EMISIÓN:', 138, 71);
     doc.setFont('helvetica', 'normal');
     doc.text(new Date(b.fecha).toLocaleDateString('es-PE'), 166, 71);
-    
+
     doc.setFont('helvetica', 'bold');
     doc.text('DIRECCIÓN:', 18, 78);
     doc.setFont('helvetica', 'normal');
-    const clienteObj = await db.clientes.where('ruc').equals(b.ruc).first();
+    const clienteObj = await db.clientes.where('ruc').equals(b.ruc || '').first();
     const dirTexto = clienteObj ? (clienteObj.direccion || 'Domicilio fiscal registrado') : 'Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima';
     const wrappedDir = doc.splitTextToSize(dirTexto, 145);
     doc.text(wrappedDir, 44, 78);
-    
-    // --- 3. TABLA VECTORIAL DE MUESTRAS CLÍNICAS ---
+
+    // Tabla de Muestras con Salto Automático
     let yTable = 90;
-    doc.setFillColor(15, 23, 42);
-    doc.rect(14, yTable, 182, 8, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.text('ITEM', 18, yTable + 5.5);
-    doc.text('CONCEPTO / DESCRIPCIÓN TÉCNICA', 36, yTable + 5.5);
-    doc.text('CANTIDAD', 135, yTable + 5.5, { align: 'center' });
-    doc.text('PRECIO UNIT.', 162, yTable + 5.5, { align: 'right' });
-    doc.text('SUBTOTAL', 190, yTable + 5.5, { align: 'right' });
-    
+    renderTableHeader(yTable);
     let y = yTable + 14;
+
     const montosArr = Array.isArray(b.montos) ? b.montos : (typeof b.montos === 'string' ? JSON.parse(b.montos || '[]') : []);
-    
-    montosArr.forEach((m, i) => {
-        const pUnit = parseFloat(m) || 0;
+    const totalVal = typeof b.total === 'number' ? b.total : (montosArr.reduce((x, y2) => x + (parseFloat(y2) || 0), 0));
+
+    // Si tiene más de 12 muestras, no caben en Página 1 junto con el bloque de totales y QR
+    const cabenEnPagina1 = montosArr.length <= 12;
+    const limiteYPagina1 = cabenEnPagina1 ? 200 : 255;
+
+    for (let i = 0; i < montosArr.length; i++) {
+        // ¿Necesitamos nueva página para la siguiente fila?
+        const limiteActual = (currentPage === 1) ? limiteYPagina1 : 255;
+        if (y + 8 > limiteActual) {
+            renderFooter(currentPage, null);
+            doc.addPage();
+            currentPage++;
+            renderSubHeaderContinuation(currentPage);
+            yTable = 32;
+            renderTableHeader(yTable);
+            y = yTable + 14;
+        }
+
+        const pUnit = parseFloat(montosArr[i]) || 0;
         doc.setFillColor(i % 2 === 0 ? 255 : 248, i % 2 === 0 ? 255 : 250, i % 2 === 0 ? 255 : 252);
-        doc.rect(14, y - 5, 182, 8, 'F');
+        doc.rect(MARGIN_X, y - 5, CONTENT_WIDTH, 8, 'F');
         doc.setDrawColor(226, 232, 240);
         doc.setLineWidth(0.2);
-        doc.line(14, y + 3, 196, y + 3);
-        
+        doc.line(MARGIN_X, y + 3, MARGIN_X + CONTENT_WIDTH, y + 3);
+
         doc.setTextColor(30, 41, 59);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         doc.text(String(i + 1).padStart(2, '0'), 18, y);
-        doc.text(`Procesamiento e informe histopatológico de muestra quirúrgica #${i+1}`, 36, y);
+        doc.text(`Procesamiento e informe histopatológico de muestra quirúrgica #${i + 1}`, 36, y);
         doc.text('1', 135, y, { align: 'center' });
         doc.text(`S/ ${pUnit.toFixed(2)}`, 162, y, { align: 'right' });
         doc.setFont('helvetica', 'bold');
         doc.text(`S/ ${pUnit.toFixed(2)}`, 190, y, { align: 'right' });
         y += 8;
-    });
-    
-    const totalVal = typeof b.total === 'number' ? b.total : (montosArr.reduce((x, y2) => x + (parseFloat(y2) || 0), 0));
-    
-    // --- 4. BLOQUE DE LIQUIDACIÓN TOTAL ---
-    const yTotal = Math.max(y + 4, 155);
+    }
+
+    // Comprobar si el bloque de Totales + QR (ocupa ~74mm) cabe en la página actual
+    const espacioNecesarioBloqueFinal = 74;
+    if (y + espacioNecesarioBloqueFinal > FOOTER_Y - 4) {
+        renderFooter(currentPage, null);
+        doc.addPage();
+        currentPage++;
+        renderSubHeaderContinuation(currentPage);
+        y = 36;
+    }
+
+    // --- BLOQUE DE TOTALES ---
+    const yTotal = Math.max(y + 4, currentPage === 1 ? 155 : 40);
     doc.setFillColor(248, 250, 252);
     doc.roundedRect(122, yTotal, 74, 18, 2, 2, 'FD');
     doc.setDrawColor(2, 132, 199);
     doc.setLineWidth(0.6);
     doc.roundedRect(122, yTotal, 74, 18, 2, 2, 'S');
-    
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
@@ -1305,16 +1737,16 @@ async function imprimirPDF(id) {
     doc.setFontSize(13);
     doc.setTextColor(16, 185, 129);
     doc.text(`S/ ${totalVal.toFixed(2)}`, 192, yTotal + 14, { align: 'right' });
-    
-    // --- 5. SELLO DIGITAL Y CERTIFICACIÓN OFICIAL ZERO-TRUST CON CÓDIGO QR ---
+
+    // --- BLOQUE DE SELLO DIGITAL ZERO-TRUST Y QR ---
     const ySeal = yTotal + 22;
     doc.setDrawColor(56, 189, 248);
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(14, ySeal, 182, 48, 2, 2, 'FD');
-    
-    // Franja Superior del Sello Antifraude
+    doc.roundedRect(MARGIN_X, ySeal, CONTENT_WIDTH, 48, 2, 2, 'FD');
+
+    // Franja Superior del Sello
     doc.setFillColor(15, 23, 42);
-    doc.rect(14, ySeal, 182, 7.5, 'F');
+    doc.rect(MARGIN_X, ySeal, CONTENT_WIDTH, 7.5, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(56, 189, 248);
@@ -1323,20 +1755,17 @@ async function imprimirPDF(id) {
     doc.setTextColor(52, 211, 153);
     doc.text('CERTIFICADO OFICIAL 100% OFFLINE SOBERANO', 192, ySeal + 5.2, { align: 'right' });
 
-    // Subtexto Requerido por JC PATH LAB
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7);
     doc.setTextColor(15, 23, 42);
     doc.text('Escanee para certificar la autenticidad fiscal y legal del comprobante. JC PATH LAB.', 18, ySeal + 12.5);
 
-    // Texto de Certificación Pericial
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(71, 85, 105);
     doc.text('Se certifica la validez legal del procesamiento anatomopatológico y su liquidación arancelaria.', 18, ySeal + 17);
     doc.text('El sello criptográfico vincula código, RUC emisor/receptor, fecha y monto bajo protocolo Zero-Trust.', 18, ySeal + 20.8);
 
-    // Firma del Director Médico
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
@@ -1346,12 +1775,11 @@ async function imprimirPDF(id) {
     doc.setTextColor(100, 116, 139);
     doc.text('Especialista en Anatomía Patológica • CMP 58455 • RNE 029091', 18, ySeal + 31.5);
 
-    // Identificador de Integridad Vectorial y SHA-256 Truncated
     doc.setFont('courier', 'bold');
     doc.setFontSize(6.5);
     doc.setTextColor(15, 23, 42);
     doc.text(`SHA-256: ${sello.hashCompleto.substring(0, 32)}... (32/64 bits)`, 18, ySeal + 37.5);
-    
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.5);
     doc.setTextColor(16, 185, 129);
@@ -1360,9 +1788,9 @@ async function imprimirPDF(id) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(5.8);
     doc.setTextColor(148, 163, 184);
-    doc.text(`VALIDADOR LOCAL: http://localhost:8010/verificar_boleta?id=${b.codigo}&sig=${sello.firmaTruncada}`, 18, ySeal + 45.8);
+    doc.text(`VALIDADOR LOCAL: verificar_boleta.html?id=${b.codigo}&sig=${sello.firmaTruncada}`, 18, ySeal + 45.8);
 
-    // Recuadro Blanco del Código QR y Renderizado
+    // Renderizado del Código QR
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(154, ySeal + 9, 38, 37, 1.5, 1.5, 'FD');
     doc.setDrawColor(203, 213, 225);
@@ -1377,18 +1805,18 @@ async function imprimirPDF(id) {
         doc.text('QR ZERO-TRUST', 173, ySeal + 44.5, { align: 'center' });
     }
 
-    // --- 6. PIE DE PÁGINA VECTORIAL ---
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.4);
-    doc.line(14, 276, 196, 276);
-    doc.setFontSize(7);
-    doc.setTextColor(148, 163, 184);
-    doc.setFont('helvetica', 'normal');
-    doc.text('JC PATH LAB © 2026 • Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima • Tel: 986 396 733', 14, 281);
-    doc.text(`Impreso: ${new Date().toLocaleString('es-PE')} • 100% Offline Soberano`, 196, 281, { align: 'right' });
-    
-    // Descarga limpia sin conversión raster
-    const sanitizedName = b.razonSocial.substring(0, 20).replace(/[^a-zA-Z0-9]/g, '_');
+    // Pie de página final
+    renderFooter(currentPage, currentPage);
+
+    // Si hubieron varias páginas, actualizar números de página
+    const totalPagesCount = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= totalPagesCount; p++) {
+        doc.setPage(p);
+        renderFooter(p, totalPagesCount);
+    }
+
+    // Descarga limpia e inmune a nulos
+    const sanitizedName = safeRazon.substring(0, 20).replace(/[^a-zA-Z0-9]/g, '_');
     doc.save(`Boleta_${b.codigo}_${sanitizedName}.pdf`);
 }
 
@@ -1424,6 +1852,9 @@ function showSection(sectionId) {
     if (activeMob) activeMob.classList.add('active');
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof notifyCortanaSection === 'function') {
+        notifyCortanaSection(sectionId);
+    }
 }
 
 // --- EVENTOS DEL DOM ---
@@ -1458,7 +1889,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             await syncFromSovereignDB();
             setTimeout(() => {
                 btnSync.querySelector('i')?.classList.remove('fa-spin');
-                alert("✅ Sincronización soberana completada con éxito.");
+                showToast("Sincronización soberana completada con éxito.", "success", 3000);
             }, 500);
         });
     }
@@ -1466,12 +1897,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Filtros de búsqueda en tiempo real
     const filtroClientes = document.getElementById('filtro-clientes');
     if (filtroClientes) {
-        filtroClientes.addEventListener('input', (e) => renderClientes(e.target.value));
+        filtroClientes.addEventListener('input', debounce((e) => renderClientes(e.target.value), 250));
     }
 
     const filtroBoletas = document.getElementById('filtro-boletas');
     if (filtroBoletas) {
-        filtroBoletas.addEventListener('input', (e) => renderBoletas(e.target.value));
+        filtroBoletas.addEventListener('input', debounce((e) => renderBoletas(e.target.value), 250));
     }
 
     // Eventos de formulario de clientes
@@ -1539,7 +1970,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const numMuestrasInput = document.getElementById('num-muestras');
     if (numMuestrasInput) {
-        numMuestrasInput.addEventListener('input', renderCostoInputs);
+        numMuestrasInput.addEventListener('input', debounce(renderCostoInputs, 200));
     }
 
     const btnGuardarBoleta = document.getElementById('guardar-boleta');

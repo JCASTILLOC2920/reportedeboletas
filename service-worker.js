@@ -1,13 +1,14 @@
-const CACHE_NAME = 'jc-path-lab-v6.0.0';
+const CACHE_NAME = 'jc-path-lab-v6.1.0';
 const ASSETS = [
   './',
   './index.html',
   './antigravity.css',
   './antigravity.js',
   './dexie.min.js',
+  './qrcode.min.js',
   './jspdf.umd.min.js',
+  './css/all.min.css',
   './clinicas.json',
-  './clinicas_catalog.json',
   './manifest.json'
 ];
 
