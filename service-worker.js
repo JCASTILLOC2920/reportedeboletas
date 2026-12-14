@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jcpathlab-boletas-v20261214_fix';
+const CACHE_NAME = 'jcpathlab-boletas-v20261214_claim';
 const ASSETS = [
   './',
   './index.html',
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
