@@ -706,7 +706,7 @@
 
             // 1. Intentar consultar FastAPI local (puerto 8010)
             try {
-                const resp = await fetch(`http://localhost:8010/api/verificar_boleta?id=${encodeURIComponent(codigo)}&sig=${encodeURIComponent(firma)}&format=json`);
+                const resp = await fetch(`https://extraordinary-deposit-attended-facing.trycloudflare.com/api/verificar_boleta?id=${encodeURIComponent(codigo)}&sig=${encodeURIComponent(firma)}&format=json`);
                 if (resp.ok) {
                     const data = await resp.json();
                     if (data && data.autentico) {

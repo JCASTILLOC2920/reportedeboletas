@@ -7,14 +7,14 @@
 // 100% Offline Soberano • Cero Créditos de Nube • Persistencia n8n Docker / Dexie IDB
 // =============================================================================
 
-const SOBERANO_N8N_PRIMARY = 'http://localhost:5678';
-const SOBERANO_N8N_FALLBACK = 'http://localhost:5679';
+const SOBERANO_N8N_PRIMARY = SOBERANO_FASTAPI_PORT;
+const SOBERANO_N8N_FALLBACK = SOBERANO_FASTAPI_PORT;
 const USUARIO_MAESTRO = "admin";
 const CLAVE_MAESTRA = "JCPATH2026";
 
 // --- LLAVE SECRETA LOCAL SOBERANA Y PARÁMETROS ZERO-TRUST ---
 const SOBERANA_SECRET_KEY = "e4f8a29b3c7d1e0f5a8b9c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f";
-const SOBERANO_FASTAPI_PORT = "http://localhost:8010";
+const SOBERANO_FASTAPI_PORT = (typeof window !== 'undefined' && window.location && window.location.hostname.endsWith('github.io')) ? 'https://extraordinary-deposit-attended-facing.trycloudflare.com' : 'http://127.0.0.1:8010';
 
 // --- MOTOR CRIPTOGRÁFICO SHA-256 SOBERANO (100% PURO JS CON RESPALDO SUBTLE) ---
 function sha256_pure_js(ascii) {
@@ -678,7 +678,7 @@ async function seedCanonicalClinicas() {
 }
 
 // --- ACTUALIZADOR DEL BADGE DE ESTADO SOBERANO ---
-function updateSovereignStatus(isOnline, label = "n8n Docker :5678") {
+function updateSovereignStatus(isOnline, label = "API SQLite Soberana :8010") {
     const badge = document.getElementById('sovereign-sync-status');
     if (!badge) return;
     const dot = badge.querySelector('.status-dot');
@@ -686,8 +686,8 @@ function updateSovereignStatus(isOnline, label = "n8n Docker :5678") {
 
     if (isOnline) {
         badge.classList.remove('offline');
-        if (text) text.textContent = label || "n8n Docker :5678";
-        badge.title = "Conexión activa y sincronizada con Docker n8n (puerto 5678)";
+        if (text) text.textContent = label || "API SQLite Soberana :8010";
+        badge.title = "Conexión activa y sincronizada con Servidor SQLite (E:\\COLMENA)";
     } else {
         badge.classList.add('offline');
         if (text) text.textContent = label || "100% Offline (Dexie IDB)";
@@ -706,7 +706,7 @@ async function fetchSovereign(endpoint, options = {}) {
         const res = await fetch(primaryUrl, { ...options, signal: controller.signal });
         clearTimeout(timeoutId);
         if (res.ok) {
-            updateSovereignStatus(true, "n8n Docker :5678");
+            updateSovereignStatus(true, "API SQLite Soberana :8010");
             return await res.json();
         }
     } catch (err) {
