@@ -16,6 +16,7 @@
 
 
 
+const SOBERANO_FASTAPI_PORT = (typeof window !== 'undefined' && window.location && window.location.hostname.endsWith('github.io')) ? 'https://extraordinary-deposit-attended-facing.trycloudflare.com' : 'http://127.0.0.1:8010';
 const SOBERANO_N8N_PRIMARY = SOBERANO_FASTAPI_PORT;
 
 const SOBERANO_N8N_FALLBACK = SOBERANO_FASTAPI_PORT;
@@ -30,7 +31,6 @@ const CLAVE_MAESTRA = "JCPATH2026";
 
 const SOBERANA_SECRET_KEY = "e4f8a29b3c7d1e0f5a8b9c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f";
 
-const SOBERANO_FASTAPI_PORT = (typeof window !== 'undefined' && window.location && window.location.hostname.endsWith('github.io')) ? 'https://extraordinary-deposit-attended-facing.trycloudflare.com' : 'http://127.0.0.1:8010';
 
 
 
