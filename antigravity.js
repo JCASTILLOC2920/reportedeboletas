@@ -3872,7 +3872,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             } else {
 
-                const _rucEl2 = document.getElementById('ruc'); if (_rucEl2) _rucEl2.value = '20517865270';
+                mostrarNotificacion('No se encontró RUC para ese nombre en el catálogo local.', 'warning');
 
             }
 
@@ -3898,7 +3898,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             } else {
 
-                const _dirEl2 = document.getElementById('direccion'); if (_dirEl2) _dirEl2.value = 'Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima';
+                mostrarNotificacion('No se encontró dirección para ese nombre en el catálogo local.', 'warning');
 
             }
 

@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'jcpathlab-boletas-v20261215_fix2';
+﻿const CACHE_NAME = 'jcpathlab-boletas-v20261215_fix3';
 const ASSETS = [
   './',
   './index.html',
