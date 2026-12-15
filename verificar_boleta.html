@@ -6,7 +6,7 @@
     <title>JC PATH LAB - Verificación Criptográfica Zero-Trust de Boletas</title>
     <link rel="stylesheet" href="css/all.min.css">
     <script src="dexie.min.js"></script>
-    <script>window.Dexie || document.write('<script src="https://unpkg.com/dexie@3.2.2/dist/dexie.js"><\/script>')</script>
+    <script>if (!window.Dexie) { const s = document.createElement('script'); s.src = 'https://unpkg.com/dexie@3.2.2/dist/dexie.js'; document.head.appendChild(s); }</script>
     <script src="qrcode.min.js"></script>
     <style>
         :root {
@@ -570,7 +570,7 @@
                 <div class="cert-content">
                     Se certifica que el presente comprobante corresponde a servicios reales de biopsia, estudio histopatológico, citodiagnóstico o inmunohistoquímica procesados conforme a estándares internacionales.
                     <span class="cert-medic">
-                        Dirección Médica: Dr. Josehp Christopher Castillo Cuenca • CMP 58455 • RNE 029091
+                        Dirección Médica: Dr. Josehp Christopher Castillo Cuenca • CMP 56435 • RNE 029091
                     </span>
                 </div>
             </div>

@@ -14,7 +14,7 @@
     
     <!-- Motores Soberanos Locales (100% Offline con fallback CDN) -->
     <script src="dexie.min.js"></script>
-    <script>window.Dexie || document.write('<script src="https://unpkg.com/dexie@3.2.2/dist/dexie.js"><\/script>')</script>
+    <script>if (!window.Dexie) { const s = document.createElement('script'); s.src = 'https://unpkg.com/dexie@3.2.2/dist/dexie.js'; document.head.appendChild(s); }</script>
     <!-- Motor jsPDF desacoplado: Carga asíncrona bajo demanda optimizada por Titán / Prime -->
     <script src="qrcode.min.js"></script>
     
@@ -51,7 +51,7 @@
             <div class="topbar-content">
                 <div class="director-badge">
                     <i class="fas fa-user-md"></i>
-                    <span><strong>Dr. Josehp Christopher Castillo Cuenca</strong> • CMP 58455 • RNE 029091</span>
+                    <span><strong>Dr. Josehp Christopher Castillo Cuenca</strong> • CMP 56435 • RNE 029091</span>
                 </div>
                 <div class="location-badge">
                     <i class="fas fa-map-marker-alt"></i>
@@ -393,7 +393,7 @@
         <div class="footer-container">
             <div class="footer-brand">
                 <h4>JC PATH LAB &bull; UNIDAD DE ANATOMÍA PATOLÓGICA Y CITODIAGNÓSTICO</h4>
-                <p class="footer-medic">Dirección Médica: <strong>Dr. Josehp Christopher Castillo Cuenca</strong> &bull; CMP 58455 &bull; RNE 029091</p>
+                <p class="footer-medic">Dirección Médica: <strong>Dr. Josehp Christopher Castillo Cuenca</strong> &bull; CMP 56435 &bull; RNE 029091</p>
                 <p class="footer-address"><i class="fas fa-map-marker-alt"></i> Mz. M2 Lote 13, Urb. Jardines de Chillón, Puente Piedra, Lima</p>
                 <p class="footer-contact"><i class="fab fa-whatsapp"></i> Central Telefónica / WhatsApp Directo: <strong>986 396 733</strong></p>
             </div>
