@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jcpathlab-boletas-v20261214_claim';
+﻿const CACHE_NAME = 'jcpathlab-boletas-v20261215_fix';
 const ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const ASSETS = [
   './manifest.json'
 ];
 
-// Instalación: Cachear archivos críticos para soberanía 100% offline
+// InstalaciÃ³n: Cachear archivos crÃ­ticos para soberanÃ­a 100% offline
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -20,7 +20,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activación: Limpiar cachés antiguas
+// ActivaciÃ³n: Limpiar cachÃ©s antiguas
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Estrategia Network-First con fallback a caché local soberano
+// Estrategia Network-First con fallback a cachÃ© local soberano
 self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request).catch(() => {
